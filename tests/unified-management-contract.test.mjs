@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 const rust = await readFile(new URL("../src-tauri/src/unified_management.rs", import.meta.url), "utf8");
 const desktop = await readFile(new URL("../src/lib/desktop.ts", import.meta.url), "utf8");
 const app = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
+const page = await readFile(new URL("../src/components/UnifiedManagementPage.tsx", import.meta.url), "utf8");
 
 test("unified management command surface is present in native backend", () => {
   for (const name of [
@@ -52,7 +53,7 @@ test("startup and installed application inventories remain read-only", () => {
   assert.match(rust, /dpkg package database/);
   assert.match(rust, /macOS Applications directory/);
   assert.match(app, /Read-only installed application inventory/);
-  assert.match(app, /CrossDiag does not directly edit registry keys, startup files or launchd jobs/);
+  assert.match(page, /CrossDiag does not directly edit registry keys, startup files or launchd jobs/);
 });
 
 test("power changes require an existing supported profile and fixed identifiers", () => {
