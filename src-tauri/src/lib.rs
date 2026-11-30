@@ -1,3 +1,4 @@
+pub mod unified_management;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -5291,6 +5292,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            app.manage(unified_management::LiveMetricsState::default());
             start_background_storage_scheduler(app.handle().clone());
             Ok(())
         })
@@ -5316,7 +5318,25 @@ pub fn run() {
             open_driver_manager,
             open_system_update_settings,
             inspect_recovery_image,
-            list_recovery_media
+            list_recovery_media,
+            unified_management::get_live_metrics,
+            unified_management::get_live_metrics_history,
+            unified_management::get_monitor_preferences,
+            unified_management::save_monitor_preferences,
+            unified_management::record_monitor_alert,
+            unified_management::run_network_diagnostic,
+            unified_management::get_network_neighbours,
+            unified_management::scan_private_host_ports,
+            unified_management::discover_private_network,
+            unified_management::get_startup_entries,
+            unified_management::get_installed_applications,
+            unified_management::get_power_profiles,
+            unified_management::set_power_profile,
+            unified_management::get_system_utilities,
+            unified_management::launch_system_utility,
+            unified_management::open_system_settings_page,
+            unified_management::open_vendor_support,
+            unified_management::terminate_process
         ])
         .run(tauri::generate_context!());
 
