@@ -566,7 +566,7 @@ pub async fn get_installed_applications() -> Result<Vec<InstalledApplication>, S
             let output = Command::new(program).args(args).output().map_err(|e| format!("Package inventory failed: {e}"))?;
             let mut apps = Vec::new();
             for line in String::from_utf8_lossy(&output.stdout).lines().take(1500) {
-                let fields = line.split('\\t').collect::<Vec<_>>();
+                let fields = line.split('\t').collect::<Vec<_>>();
                 let name = fields.first().copied().unwrap_or("").trim();
                 if name.is_empty() { continue; }
                 apps.push(InstalledApplication { name: name.into(), version: fields.get(1).map(|v| v.trim().to_string()).filter(|v| !v.is_empty()), publisher: fields.get(2).map(|v| v.trim().to_string()).filter(|v| !v.is_empty()), install_location: None, source: source.into() });
