@@ -246,6 +246,10 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
         <Metric title="Network download" value={bytes(downloadRate) + "/s"} detail="Reported interface receive rates" percentValue={Math.min(100, downloadRate / 1_000_000 * 10)} icon={<ArrowDown/>}/>
         <Metric title="Network upload" value={bytes(uploadRate) + "/s"} detail="Reported interface transmit rates" percentValue={Math.min(100, uploadRate / 1_000_000 * 10)} icon={<ArrowUp/>}/>
       </div>
+      <div className="unified-grid-two">
+        <TrendCard title="CPU trend" values={history.map(item=>item.cpu_usage_percent)} />
+        <TrendCard title="Memory trend" values={history.map(item=>percent(item.used_memory_bytes,item.total_memory_bytes))} />
+      </div>
       {preferences.alerts_enabled && <div className="unified-callout"><ShieldCheck size={18}/><div><strong>System stability guardrails enabled</strong><span>Alerts require sustained CPU load or low available RAM. These are early-warning signals, not BSOD predictions or proof of hardware failure.</span></div></div>}
       <div className="unified-grid-two">
         <section className="panel unified-panel"><header><div><h3><Activity size={17}/> Per-core activity</h3><p>Values reported by the local OS sampler.</p></div><button className="subtle-button" onClick={() => void pollMetrics()}><RefreshCw size={14}/> Refresh</button></header>
@@ -358,6 +362,25 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
       {assistantText&&<section className="panel unified-panel"><header><div><h3><CheckCircle2 size={17}/> Evidence-based guidance</h3><p>Based on the latest local system metrics.</p></div></header><pre className="unified-assistant-output">{assistantText}</pre><p className="unified-small-note">This assistant cannot guarantee BSOD prevention or diagnose every hardware failure. Verify recommendations against actual logs, sensors and vendor guidance.</p></section>}
     </>}
   </div>;
+}
+
+function TrendCard({title,values}:{title:string;values:number[]}) {
+  const samples = values.slice(-90).filter(Number.isFinite);
+  const current = samples.length ? Math.max(0,Math.min(100,samples[samples.length-1])) : null;
+  const points = samples.map((value,index) => {
+    const x = samples.length <= 1 ? 50 : index / (samples.length - 1) * 100;
+    const y = 38 - Math.max(0,Math.min(100,value)) / 100 * 34;
+    return x.toFixed(2) + "," + y.toFixed(2);
+  }).join(" ");
+  return <section className="panel unified-panel unified-trend-card">
+    <header><div><h3><Activity size={17}/>{title}</h3><p>Recent local samples · 0–100%</p></div><strong>{current === null ? "Waiting…" : current.toFixed(1) + "%"}</strong></header>
+    {samples.length > 1
+      ? <svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label={title + " trend over recent samples"}>
+          <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.8" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      : <div className="empty-state">Collecting enough samples to draw a trend.</div>}
+    <div className="unified-small-note">{samples.length} sample(s) in this view. Trend samples are in-memory for this page; persisted history remains in SQLite.</div>
+  </section>;
 }
 
 function Metric({title,value,detail,percentValue,icon}:{title:string;value:string;detail:string;percentValue:number;icon:ReactNode}) {
