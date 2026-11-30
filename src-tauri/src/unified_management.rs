@@ -1,6 +1,5 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::{
     collections::VecDeque,
     fs,
@@ -144,7 +143,7 @@ pub fn get_live_metrics(
 
     let cpu_cores = collector.system.cpus().iter().map(|cpu| LiveCpuCore {
         name: cpu.name().to_string(),
-        usage_percent: f64::from(cpu.usage()).clamp(0.0, 100.0),
+        usage_percent: f64::from(cpu.cpu_usage()).clamp(0.0, 100.0),
         frequency_mhz: cpu.frequency(),
     }).collect();
 
@@ -678,9 +677,9 @@ pub fn set_power_profile(profile_id: String) -> Result<String, String> {
 
 fn executable_exists(name: &str) -> bool {
     #[cfg(target_os = "windows")]
-    let candidates = vec![format!("{name}.exe"), name.into()];
+    let candidates: Vec<String> = vec![format!("{name}.exe"), name.into()];
     #[cfg(not(target_os = "windows"))]
-    let candidates = vec![name.into()];
+    let candidates: Vec<String> = vec![name.into()];
     let path = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&path).any(|root| candidates.iter().any(|candidate| root.join(candidate).is_file()))
 }
