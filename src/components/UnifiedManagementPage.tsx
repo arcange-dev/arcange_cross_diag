@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   Activity, ArrowDown, ArrowUp, BrainCircuit, Boxes, CheckCircle2,
   Cpu, ExternalLink, Gauge, HardDrive, Laptop, MemoryStick, Network, Package, Power,
-  RefreshCw, Router, Search, Settings2, ShieldCheck, Timer, TerminalSquare,
+  RefreshCw, Router, Search, Settings2, ShieldAlert, ShieldCheck, Timer, TerminalSquare,
   Wifi, XCircle
 } from "lucide-react";
 import {
