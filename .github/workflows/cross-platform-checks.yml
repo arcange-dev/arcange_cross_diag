@@ -73,6 +73,9 @@ jobs:
       - name: Test the native startup contract
         run: npm run test:startup
 
+      - name: Test unified system management contracts
+        run: npm run test:unified-management
+
       - name: Audit npm dependencies
         run: npm audit --audit-level=high
 
