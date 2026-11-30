@@ -5,7 +5,7 @@ use std::{
     collections::VecDeque,
     fs,
     net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Command,
     sync::{Arc, Mutex},
     thread,
@@ -799,6 +799,152 @@ pub fn open_vendor_support(vendor: String) -> Result<String, String> {
     Command::new("open").arg(url).spawn().map_err(|e| format!("Could not open vendor support: {e}"))?;
     Ok(format!("Opened the official support page for {vendor}. Verify your exact model and serial number on the manufacturer's site."))
 }
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CleanupCandidate {
+    pub id: String,
+    pub title: String,
+    pub path: String,
+    pub category: String,
+    pub estimated_bytes: u64,
+    pub estimated_files: u64,
+    pub max_depth: u8,
+    pub review_only: bool,
+    pub limitations: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CleanupScanReport {
+    pub scanned_at: String,
+    pub platform: String,
+    pub candidates: Vec<CleanupCandidate>,
+    pub total_estimated_bytes: u64,
+    pub total_estimated_files: u64,
+    pub limitations: Vec<String>,
+}
+
+fn estimate_directory_usage(root: &Path, max_depth: u8, entry_budget: &mut usize) -> (u64, u64) {
+    if *entry_budget == 0 { return (0, 0); }
+    let Ok(items) = fs::read_dir(root) else { return (0, 0); };
+    let mut total_bytes = 0_u64;
+    let mut total_files = 0_u64;
+    for item in items {
+        if *entry_budget == 0 { break; }
+        *entry_budget -= 1;
+        let Ok(entry) = item else { continue; };
+        let path = entry.path();
+        let Ok(metadata) = fs::symlink_metadata(&path) else { continue; };
+        let kind = metadata.file_type();
+        if kind.is_symlink() { continue; }
+        if kind.is_file() {
+            total_bytes = total_bytes.saturating_add(metadata.len());
+            total_files = total_files.saturating_add(1);
+        } else if kind.is_dir() && max_depth > 0 {
+            let (child_bytes, child_files) = estimate_directory_usage(&path, max_depth - 1, entry_budget);
+            total_bytes = total_bytes.saturating_add(child_bytes);
+            total_files = total_files.saturating_add(child_files);
+        }
+    }
+    (total_bytes, total_files)
+}
+
+fn cleanup_roots() -> Vec<(String, String, String, PathBuf)> {
+    let mut roots = Vec::new();
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(path) = std::env::var_os("LOCALAPPDATA") {
+            let root = PathBuf::from(path).join("Temp");
+            if root.is_dir() {
+                roots.push(("user_temp".into(), "User temporary files".into(), "Temporary files created for the current Windows user".into(), root));
+            }
+        } else {
+            let root = std::env::temp_dir();
+            if root.is_dir() {
+                roots.push(("user_temp".into(), "User temporary files".into(), "Current-user temporary folder".into(), root));
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(home) = std::env::var_os("HOME") {
+            let root = PathBuf::from(home).join(".cache");
+            if root.is_dir() {
+                roots.push(("user_cache".into(), "User application cache".into(), "Current-user cache directory; applications may recreate or still use files".into(), root));
+            }
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(home) = std::env::var_os("HOME") {
+            let root = PathBuf::from(home).join("Library/Caches");
+            if root.is_dir() {
+                roots.push(("user_cache".into(), "User application caches".into(), "Current-user macOS cache directory; applications may recreate or still use files".into(), root));
+            }
+        }
+    }
+    roots
+}
+
+#[tauri::command]
+pub async fn scan_cleanup_candidates() -> Result<CleanupScanReport, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut candidates = Vec::new();
+        let mut total_estimated_bytes = 0_u64;
+        let mut total_estimated_files = 0_u64;
+        for (id, title, category, path) in cleanup_roots() {
+            let mut budget = 5_000_usize;
+            let max_depth = 3_u8;
+            let (estimated_bytes, estimated_files) = estimate_directory_usage(&path, max_depth, &mut budget);
+            total_estimated_bytes = total_estimated_bytes.saturating_add(estimated_bytes);
+            total_estimated_files = total_estimated_files.saturating_add(estimated_files);
+            candidates.push(CleanupCandidate {
+                id,
+                title,
+                path: path.to_string_lossy().into_owned(),
+                category,
+                estimated_bytes,
+                estimated_files,
+                max_depth,
+                review_only: true,
+                limitations: vec![
+                    "This is a bounded estimate of regular files only; it does not prove that files are safe to delete.".into(),
+                    "Symbolic links are not followed; directories deeper than the configured depth and entries beyond the scan budget are omitted.".into(),
+                    "CrossDiag does not delete, truncate or move any files during this scan. Close applications and review files with the operating system before cleanup.".into(),
+                ],
+            });
+        }
+        Ok(CleanupScanReport {
+            scanned_at: stamp(),
+            platform: std::env::consts::OS.into(),
+            candidates,
+            total_estimated_bytes,
+            total_estimated_files,
+            limitations: vec![
+                "Cleanup estimates are advisory and may be incomplete because the scanner is bounded and respects filesystem permissions.".into(),
+                "Browser caches, package-manager caches, Windows Update stores, restore points and system directories are intentionally excluded from automatic cleanup.".into(),
+                "Use the operating system's storage-management tools for deletion. This release offers review/open-folder handoff only.".into(),
+            ],
+        })
+    }).await.map_err(|e| format!("Cleanup scan worker failed: {e}"))?
+}
+
+#[tauri::command]
+pub fn open_cleanup_location(candidate_id: String) -> Result<String, String> {
+    let candidate = cleanup_roots().into_iter().find(|(id, _, _, _)| id == &candidate_id)
+        .ok_or("Unknown cleanup location. Only predefined user cache/temp folders can be opened.")?;
+    let path = candidate.3;
+    if !path.is_dir() { return Err("The cleanup location is no longer available.".into()); }
+    #[cfg(target_os = "windows")]
+    Command::new("explorer.exe").arg(&path).spawn()
+        .map_err(|e| format!("Could not open cleanup location: {e}"))?;
+    #[cfg(target_os = "linux")]
+    Command::new("xdg-open").arg(&path).spawn()
+        .map_err(|e| format!("Could not open cleanup location: {e}"))?;
+    #[cfg(target_os = "macos")]
+    Command::new("open").arg(&path).spawn()
+        .map_err(|e| format!("Could not open cleanup location: {e}"))?;
+    Ok(format!("Opened {} for manual review. CrossDiag did not delete any files.", candidate.1))
+}
+
 #[tauri::command]
 pub fn terminate_process(pid: u32, expected_name: String) -> Result<String, String> {
     let expected = expected_name.trim();
