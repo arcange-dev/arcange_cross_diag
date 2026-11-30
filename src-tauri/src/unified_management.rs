@@ -751,7 +751,7 @@ pub fn open_system_settings_page(page: String) -> Result<String, String> {
             "power" => "ms-settings:powersleep", "display" => "ms-settings:display",
             "network" => "ms-settings:network-status", "sound" => "ms-settings:sound",
             "camera" | "privacy" => "ms-settings:privacy-webcam", "bluetooth" => "ms-settings:bluetooth",
-            "updates" => "ms-settings:windowsupdate", "startup" => "ms-settings:startupapps",
+            "updates" => "ms-settings:windowsupdate", "startup" => "ms-settings:startupapps", "apps" => "ms-settings:appsfeatures",
             _ => return Err("Unsupported Windows settings page.".into()),
         };
         Command::new("cmd.exe").args(["/C","start","",uri]).spawn().map_err(|e| format!("Could not open Windows settings: {e}"))?;
@@ -761,7 +761,7 @@ pub fn open_system_settings_page(page: String) -> Result<String, String> {
     {
         let control = match page.as_str() {
             "power" => "power", "display" => "display", "network" => "network", "sound" => "sound",
-            "camera" | "privacy" => "privacy", "bluetooth" => "bluetooth", "updates" => "updates", "startup" => "applications",
+            "camera" | "privacy" => "privacy", "bluetooth" => "bluetooth", "updates" => "updates", "startup" | "apps" => "applications",
             _ => return Err("Unsupported Linux settings page.".into()),
         };
         if executable_exists("gnome-control-center") {
@@ -772,7 +772,11 @@ pub fn open_system_settings_page(page: String) -> Result<String, String> {
     }
     #[cfg(target_os = "macos")]
     {
-        let _ = page;
+        if page == "apps" {
+            let applications = PathBuf::from("/Applications");
+            Command::new("open").arg(applications).spawn().map_err(|e| format!("Could not open Applications: {e}"))?;
+            return Ok("Opened the Applications folder. Review an app and use its supported uninstaller or vendor instructions.".into());
+        }
         Command::new("open").args(["-a","System Settings"]).spawn().map_err(|e| format!("Could not open System Settings: {e}"))?;
         Ok("Opened Apple System Settings. Select the relevant settings category there.".into())
     }
