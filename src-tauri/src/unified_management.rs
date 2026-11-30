@@ -275,6 +275,35 @@ pub fn record_monitor_alert(app: AppHandle, severity: String, alert_code: String
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MonitorAlert {
+    pub id: i64,
+    pub created_at: String,
+    pub severity: String,
+    pub alert_code: String,
+    pub message: String,
+}
+
+#[tauri::command]
+pub fn get_monitor_alerts(app: AppHandle, limit: Option<u32>) -> Result<Vec<MonitorAlert>, String> {
+    let connection = database(&app)?;
+    let limit = i64::from(limit.unwrap_or(50).clamp(1, 200));
+    let mut statement = connection.prepare(
+        "SELECT id, created_at, severity, alert_code, message FROM monitor_alerts ORDER BY id DESC LIMIT ?1"
+    ).map_err(|e| format!("Cannot prepare monitor alert query: {e}"))?;
+    let rows = statement.query_map([limit], |row| {
+        Ok(MonitorAlert {
+            id: row.get(0)?,
+            created_at: row.get(1)?,
+            severity: row.get(2)?,
+            alert_code: row.get(3)?,
+            message: row.get(4)?,
+        })
+    }).map_err(|e| format!("Cannot query monitor alert history: {e}"))?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("Cannot read monitor alert history: {e}"))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NetworkDiagnosticResult {
     pub tool: String,
     pub target: String,
