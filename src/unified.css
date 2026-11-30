@@ -83,3 +83,8 @@
 .unified-trend-card>header strong{font-size:20px;font-variant-numeric:tabular-nums;color:var(--text-primary,#e8eff6)}
 .unified-trend-card>svg{display:block;width:100%;height:92px;margin:4px 0;color:#63cfe2;overflow:visible}
 .unified-trend-card .empty-state{min-height:92px}
+
+.unified-subheading{display:block;margin:2px 0 9px;color:var(--text-secondary,#b7c7d4);font-size:11px;text-transform:uppercase;letter-spacing:.07em}
+.alert-critical{color:#ff8b88!important}
+.alert-warning{color:#eec16e!important}
+.alert-info{color:#81cbe3!important}
