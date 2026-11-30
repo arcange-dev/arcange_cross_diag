@@ -501,6 +501,18 @@ export type MonitorPreferences = {
   memory_sustain_seconds: number;
   alerts_enabled: boolean;
 };
+export type MonitorAlert = {
+  id: number;
+  created_at: string;
+  severity: string;
+  alert_code: string;
+  message: string;
+};
+export async function getMonitorAlerts(limit = 50): Promise<MonitorAlert[]> {
+  requireDesktop();
+  return invoke<MonitorAlert[]>("get_monitor_alerts", { limit });
+}
+
 export type NetworkDiagnosticResult = {
   tool: string; target: string; started_at: string; completed_at: string;
   success: boolean; exit_code: number | null; output: string; limitations: string[];
