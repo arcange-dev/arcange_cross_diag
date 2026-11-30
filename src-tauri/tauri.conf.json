@@ -32,8 +32,8 @@
   "bundle": {
     "active": true,
     "category": "Utility",
-    "shortDescription": "Open-source PC diagnostic toolkit",
-    "longDescription": "Cross-platform inventory and guided diagnostics for Windows and Linux PCs.",
+    "shortDescription": "Open-source PC management and diagnostics toolkit",
+    "longDescription": "Cross-platform system monitoring, inventory, maintenance and guided diagnostics for Windows, Linux and baseline macOS builds.",
     "targets": "all",
     "icon": [
       "icons/32x32.png",
