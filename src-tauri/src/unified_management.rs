@@ -296,12 +296,16 @@ fn valid_network_target(target: &str) -> bool {
     })
 }
 fn run_fixed_command(program: &str, arguments: &[String]) -> Result<(i32, String), String> {
-    let output = Command::new(program).args(arguments).output()
-        .map_err(|e| format!("Could not run {program}: {e}"))?;
-    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
-    if !output.stderr.is_empty() { text.push('\n'); text.push_str(&String::from_utf8_lossy(&output.stderr)); }
+    // Reuse the main backend's bounded process runner: it enforces a timeout,
+    // drains both output streams, and caps captured output.
+    let output = super::run_command(program, arguments, 20)?;
+    let mut text = output.stdout;
+    if !output.stderr.is_empty() {
+        text.push('\n');
+        text.push_str(&output.stderr);
+    }
     text.truncate(16_000);
-    Ok((output.status.code().unwrap_or(-1), text))
+    Ok((output.exit_code.unwrap_or(-1), text))
 }
 #[tauri::command]
 pub fn run_network_diagnostic(tool: String, target: String) -> Result<NetworkDiagnosticResult, String> {
