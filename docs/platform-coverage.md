@@ -45,3 +45,23 @@
 - `pkexec` plus a PolicyKit authentication agent: elevated Linux update transactions when CrossDiag is not already running as root.
 
 All third-party tools remain separately installed and retain their own licenses and compatibility restrictions.
+
+## Unified management additions (feature branch)
+
+The `feat/unified-pc-management` branch adds the following native collectors and management views:
+
+| Capability | Windows | Linux | macOS | Limitations |
+|---|---|---|---|---|
+| Live CPU/RAM/process/network metrics | Implemented via `sysinfo` | Implemented via `sysinfo` | Implemented via `sysinfo` | Provider visibility, process permissions and sensor sampling differ by OS |
+| SQLite monitor preferences/alerts/history | Implemented | Implemented | Implemented | Samples are persisted while the Live Monitor page is actively polling; not a service |
+| Installed application inventory | Windows uninstall registry | dpkg/rpm/Pacman | `/Applications` and user Applications | Does not inventory every per-user app container or uninstall software |
+| Startup inventory | WMI startup commands | XDG autostart | LaunchAgents/LaunchDaemons plist inventory | Read-only; loaded/enabled state is not always exposed |
+| Network utilities | ping, nslookup, tracert, arp | ping, getent, traceroute, ip neigh | ping, getent, traceroute, arp | Fixed tools and arguments; network scan limited to private ranges and fixed TCP ports |
+| Power profiles | powercfg | power-profiles-daemon | Apple System Settings handoff | Profile list and controls depend on OEM/firmware/desktop daemon |
+| OS system utility launcher | Task Manager, Resource Monitor, Event Viewer, Device Manager, Disk Management, Services, System Information | GNOME-oriented System Monitor, Disks, terminal and Settings | Activity Monitor, Console, Disk Utility, System Information | Linux catalog favors GNOME; utility presence is checked before launch |
+| OEM support handoff | Lenovo, HP, Dell, ASUS, Acer, MSI, Surface | Same official web support links | Apple support | Direct fan curves, battery thresholds, keyboard lighting and firmware control remain model-specific |
+| Safe cleanup estimate | Current-user temp | Current-user `~/.cache` | Current-user `~/Library/Caches` | Bounded estimates only; no file deletion or move-to-trash operation |
+| Guided troubleshooting | Local rule-based suggestions | Local rule-based suggestions | Local rule-based suggestions | No cloud LLM; recommendations are hypotheses, not diagnosis guarantees |
+
+macOS is now included in the CI build matrix and bundle validator for a baseline DMG build. This does not establish feature parity with Windows or Linux and does not replace physical Mac testing. The macOS code paths and DMG artifact must be reviewed after the macOS CI job completes.
+
