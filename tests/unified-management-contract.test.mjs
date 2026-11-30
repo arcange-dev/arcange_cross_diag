@@ -21,9 +21,10 @@ test("unified management command surface is present in native backend", () => {
   }
 });
 
-test("network discovery is restricted to private IPv4 /24 through /30", () => {
+test("network discovery is restricted to RFC1918 private IPv4 /24 through /30", () => {
   assert.match(rust, /\(24\.\.=30\)\.contains\(&bits\)/);
-  assert.match(rust, /ip\.is_private\(\) \|\| ip\.is_loopback\(\)/);
+  assert.match(rust, /fn is_private_ipv4\(ip: Ipv4Addr\) -> bool \{\s*\/\/ Network discovery accepts RFC1918 ranges only[\s\S]*?ip\.is_private\(\)/);
+  assert.match(rust, /127\.0\.0\.0\/24/);
   assert.match(rust, /COMMON_PORTS/);
   assert.match(rust, /Duration::from_millis\(140\)/);
   assert.match(rust, /Scan only networks you own or are authorized to assess/);
@@ -89,6 +90,16 @@ test("system utility and vendor launchers accept fixed catalog IDs", () => {
   assert.match(rust, /support\.lenovo\.com/);
   assert.match(rust, /support\.hp\.com/);
   assert.match(rust, /support\.apple\.com/);
+});
+
+test("Live Monitor also surfaces supported GPU, thermal and battery readings", () => {
+  assert.match(desktop, /invoke<HardwareDiagnostics>\("get_hardware_diagnostics"\)/);
+  assert.match(page, /getHardwareDiagnostics/);
+  assert.match(page, /hardwareTimer = window\.setInterval[\s\S]*?20_000/);
+  assert.match(page, /GPU telemetry/);
+  assert.match(page, /Hardware sensors/);
+  assert.match(page, /capacity retention/);
+  assert.match(page, /Missing sensors do not mean the component is faulty/);
 });
 
 test("all new management pages are reachable from the main navigation", () => {
