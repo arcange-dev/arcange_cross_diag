@@ -469,3 +469,132 @@ export async function listRecoveryMedia(): Promise<RecoveryMediaTarget[]> {
   requireDesktop();
   return invoke<RecoveryMediaTarget[]>("list_recovery_media");
 }
+
+
+export type LiveCpuCore = { name: string; usage_percent: number; frequency_mhz: number };
+export type LiveProcess = { pid: number; name: string; cpu_percent: number; memory_bytes: number; status: string };
+export type LiveNetworkInterface = {
+  name: string;
+  received_bytes_per_sec: number;
+  transmitted_bytes_per_sec: number;
+  total_received_bytes: number;
+  total_transmitted_bytes: number;
+};
+export type LiveMetricsSnapshot = {
+  sampled_at: string;
+  cpu_usage_percent: number;
+  cpu_cores: LiveCpuCore[];
+  total_memory_bytes: number;
+  used_memory_bytes: number;
+  available_memory_bytes: number;
+  total_swap_bytes: number;
+  used_swap_bytes: number;
+  processes: LiveProcess[];
+  network_interfaces: LiveNetworkInterface[];
+  limitations: string[];
+};
+export type MonitorPreferences = {
+  sample_interval_ms: number;
+  cpu_alert_percent: number;
+  cpu_sustain_seconds: number;
+  memory_available_alert_percent: number;
+  memory_sustain_seconds: number;
+  alerts_enabled: boolean;
+};
+export type NetworkDiagnosticResult = {
+  tool: string; target: string; started_at: string; completed_at: string;
+  success: boolean; exit_code: number | null; output: string; limitations: string[];
+};
+export type NetworkNeighbour = { ip_address: string; mac_address: string | null; state: string | null; interface: string | null };
+export type LocalPortFinding = { port: number; service: string; open: boolean };
+export type LocalPortScanResult = { target: string; scanned_at: string; findings: LocalPortFinding[]; limitations: string[] };
+export type NetworkDiscoveryHost = { ip_address: string; responsive_tcp_ports: number[] };
+export type NetworkDiscoveryResult = { cidr: string; scanned_at: string; addresses_checked: number; discovered_hosts: NetworkDiscoveryHost[]; limitations: string[] };
+export type StartupEntry = {
+  name: string; location: string; command_summary: string | null; user: string | null;
+  enabled: boolean | null; source: string; limitations: string[];
+};
+export type InstalledApplication = {
+  name: string; version: string | null; publisher: string | null;
+  install_location: string | null; source: string;
+};
+export type PowerProfile = { id: string; name: string; active: boolean; available: boolean; description: string };
+export type PowerProfileReport = {
+  platform: string; current_profile_id: string | null; profiles: PowerProfile[];
+  can_change_profile: boolean; provider: string; limitations: string[];
+};
+export type SystemUtility = { id: string; name: string; category: string; description: string; available: boolean; provider: string | null };
+export type SystemSettingsPage = "power" | "display" | "network" | "sound" | "camera" | "privacy" | "bluetooth" | "updates" | "startup";
+
+export async function getLiveMetrics(): Promise<LiveMetricsSnapshot> {
+  requireDesktop();
+  return invoke<LiveMetricsSnapshot>("get_live_metrics");
+}
+export async function getLiveMetricsHistory(limit = 120): Promise<LiveMetricsSnapshot[]> {
+  requireDesktop();
+  return invoke<LiveMetricsSnapshot[]>("get_live_metrics_history", { limit });
+}
+export async function getMonitorPreferences(): Promise<MonitorPreferences> {
+  requireDesktop();
+  return invoke<MonitorPreferences>("get_monitor_preferences");
+}
+export async function saveMonitorPreferences(preferences: MonitorPreferences): Promise<MonitorPreferences> {
+  requireDesktop();
+  return invoke<MonitorPreferences>("save_monitor_preferences", { preferences });
+}
+export async function recordMonitorAlert(severity: "info" | "warning" | "critical", alertCode: string, message: string): Promise<void> {
+  requireDesktop();
+  return invoke<void>("record_monitor_alert", { severity, alertCode, message });
+}
+export async function runNetworkDiagnostic(tool: "ping" | "dns_lookup" | "traceroute", target: string): Promise<NetworkDiagnosticResult> {
+  requireDesktop();
+  return invoke<NetworkDiagnosticResult>("run_network_diagnostic", { tool, target });
+}
+export async function getNetworkNeighbours(): Promise<NetworkNeighbour[]> {
+  requireDesktop();
+  return invoke<NetworkNeighbour[]>("get_network_neighbours");
+}
+export async function scanPrivateHostPorts(target: string): Promise<LocalPortScanResult> {
+  requireDesktop();
+  return invoke<LocalPortScanResult>("scan_private_host_ports", { target });
+}
+export async function discoverPrivateNetwork(cidr: string): Promise<NetworkDiscoveryResult> {
+  requireDesktop();
+  return invoke<NetworkDiscoveryResult>("discover_private_network", { cidr });
+}
+export async function getStartupEntries(): Promise<StartupEntry[]> {
+  requireDesktop();
+  return invoke<StartupEntry[]>("get_startup_entries");
+}
+export async function getInstalledApplications(): Promise<InstalledApplication[]> {
+  requireDesktop();
+  return invoke<InstalledApplication[]>("get_installed_applications");
+}
+export async function getPowerProfiles(): Promise<PowerProfileReport> {
+  requireDesktop();
+  return invoke<PowerProfileReport>("get_power_profiles");
+}
+export async function setPowerProfile(profileId: string): Promise<string> {
+  requireDesktop();
+  return invoke<string>("set_power_profile", { profileId });
+}
+export async function getSystemUtilities(): Promise<SystemUtility[]> {
+  requireDesktop();
+  return invoke<SystemUtility[]>("get_system_utilities");
+}
+export async function launchSystemUtility(utilityId: string): Promise<string> {
+  requireDesktop();
+  return invoke<string>("launch_system_utility", { utilityId });
+}
+export async function openSystemSettingsPage(page: SystemSettingsPage): Promise<string> {
+  requireDesktop();
+  return invoke<string>("open_system_settings_page", { page });
+}
+export async function openVendorSupport(vendor: "lenovo" | "hp" | "dell" | "asus" | "acer" | "msi" | "apple" | "microsoft" | "generic"): Promise<string> {
+  requireDesktop();
+  return invoke<string>("open_vendor_support", { vendor });
+}
+export async function terminateProcess(pid: number, expectedName: string): Promise<string> {
+  requireDesktop();
+  return invoke<string>("terminate_process", { pid, expectedName });
+}
