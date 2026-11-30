@@ -7,11 +7,11 @@ import {
 } from "lucide-react";
 import {
   discoverPrivateNetwork, getHardwareDiagnostics, getInstalledApplications, getLiveMetrics, getLiveMetricsHistory,
-  getMonitorPreferences, getNetworkNeighbours, getPowerProfiles, getStartupEntries,
+  getMonitorAlerts, getMonitorPreferences, getNetworkNeighbours, getPowerProfiles, getStartupEntries,
   getSystemUtilities, launchSystemUtility, openSystemSettingsPage, openVendorSupport,
   recordMonitorAlert, runNetworkDiagnostic, saveMonitorPreferences, scanPrivateHostPorts,
   scanCleanupCandidates, openCleanupLocation, setPowerProfile, terminateProcess,
-  type HardwareDiagnostics, type InstalledApplication, type LiveMetricsSnapshot, type MonitorPreferences,
+  type HardwareDiagnostics, type InstalledApplication, type LiveMetricsSnapshot, type MonitorAlert, type MonitorPreferences,
   type NetworkDiagnosticResult, type NetworkDiscoveryResult, type NetworkNeighbour,
   type PowerProfileReport, type StartupEntry, type SystemUtility, type LocalPortScanResult, type CleanupScanReport
 } from "../lib/desktop";
@@ -39,6 +39,7 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
   const [metrics, setMetrics] = useState<LiveMetricsSnapshot | null>(null);
   const [hardwareDiagnostics, setHardwareDiagnostics] = useState<HardwareDiagnostics | null>(null);
   const [history, setHistory] = useState<LiveMetricsSnapshot[]>([]);
+  const [alerts, setAlerts] = useState<MonitorAlert[]>([]);
   const [preferences, setPreferences] = useState<MonitorPreferences>(defaultPreferences);
   const [preferencesMessage, setPreferencesMessage] = useState("");
   const [apps, setApps] = useState<InstalledApplication[]>([]);
@@ -81,7 +82,10 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
       if (preferences.alerts_enabled && (now - check.since.current) / 1000 >= check.seconds && now - (lastAlertAt.current[check.key] ?? 0) > 60_000) {
         lastAlertAt.current[check.key] = now;
         setNotice(check.text);
-        void recordMonitorAlert("warning", check.key, check.text).catch(() => undefined);
+        void recordMonitorAlert("warning", check.key, check.text)
+          .then(() => getMonitorAlerts(50))
+          .then(setAlerts)
+          .catch(() => undefined);
       }
     }
     return sample;
@@ -145,8 +149,8 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
         try { await pollMetrics(); } catch (e) { if (active) setError(messageOf(e)); }
         finally { pending = false; }
       };
-      void Promise.all([getMonitorPreferences(), getLiveMetricsHistory(90)])
-        .then(([saved, stored]) => { if (active) { setPreferences(saved); setHistory(stored); } })
+      void Promise.all([getMonitorPreferences(), getLiveMetricsHistory(90), getMonitorAlerts(50)])
+        .then(([saved, stored, storedAlerts]) => { if (active) { setPreferences(saved); setHistory(stored); setAlerts(storedAlerts); } })
         .catch((e) => { if (active) setError(messageOf(e)); });
       void tick();
       void hardwareTick();
@@ -297,6 +301,9 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
           {preferencesMessage && <p className="unified-small-note">{preferencesMessage}</p>}
         </section>
       </div>
+      <section className="panel unified-panel"><header><div><h3><ShieldAlert size={17}/> Recent system alerts</h3><p>Persisted locally in SQLite; newest alerts appear first.</p></div><span className="tiny-tag">{alerts.length} STORED</span></header>
+        {alerts.length ? alerts.slice(0,12).map(alert=><article className="unified-list-row" key={alert.id}><div><strong>{alert.alert_code.replaceAll("_"," ")}</strong><span>{alert.message}</span><small>{alert.created_at}</small></div><em className={alert.severity==="critical"?"alert-critical":alert.severity==="warning"?"alert-warning":"alert-info"}>{alert.severity.toUpperCase()}</em></article>) : <div className="empty-state">No sustained CPU or memory alerts have been recorded yet.</div>}
+      </section>
       <section className="panel unified-panel"><header><div><h3><Activity size={17}/> Top processes</h3><p>Ending a process can lose unsaved work. Review the name before proceeding.</p></div><span className="tiny-tag">TOP 20</span></header>
         <div className="table-scroll"><table className="unified-table"><thead><tr><th>Process</th><th>PID</th><th>CPU</th><th>Memory</th><th>Status</th><th/></tr></thead><tbody>{metrics?.processes.map(p=><tr key={p.pid + "-" + p.name}><td>{p.name || "Unknown"}</td><td>{p.pid}</td><td>{p.cpu_percent.toFixed(1)}%</td><td>{bytes(p.memory_bytes)}</td><td>{p.status}</td><td><button className="danger-link" disabled={terminatingPid===p.pid} onClick={() => void endProcess(p.pid,p.name)}>{terminatingPid===p.pid?"Ending…":"End task"}</button></td></tr>)}</tbody></table></div>
       </section>
