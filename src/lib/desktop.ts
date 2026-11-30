@@ -598,3 +598,32 @@ export async function terminateProcess(pid: number, expectedName: string): Promi
   requireDesktop();
   return invoke<string>("terminate_process", { pid, expectedName });
 }
+
+
+export type CleanupCandidate = {
+  id: string;
+  title: string;
+  path: string;
+  category: string;
+  estimated_bytes: number;
+  estimated_files: number;
+  max_depth: number;
+  review_only: boolean;
+  limitations: string[];
+};
+export type CleanupScanReport = {
+  scanned_at: string;
+  platform: string;
+  candidates: CleanupCandidate[];
+  total_estimated_bytes: number;
+  total_estimated_files: number;
+  limitations: string[];
+};
+export async function scanCleanupCandidates(): Promise<CleanupScanReport> {
+  requireDesktop();
+  return invoke<CleanupScanReport>("scan_cleanup_candidates");
+}
+export async function openCleanupLocation(candidateId: string): Promise<string> {
+  requireDesktop();
+  return invoke<string>("open_cleanup_location", { candidateId });
+}
