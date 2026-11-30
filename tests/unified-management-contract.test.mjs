@@ -13,7 +13,7 @@ test("unified management command surface is present in native backend", () => {
     "save_monitor_preferences", "record_monitor_alert", "run_network_diagnostic",
     "get_network_neighbours", "scan_private_host_ports", "discover_private_network",
     "get_startup_entries", "get_installed_applications", "get_power_profiles",
-    "set_power_profile", "get_system_utilities", "launch_system_utility",
+    "set_power_profile", "get_system_utilities", "launch_system_utility", "scan_cleanup_candidates", "open_cleanup_location",
     "open_system_settings_page", "open_vendor_support", "terminate_process"
   ]) {
     assert.match(rust, new RegExp("fn\\s+" + name + "\\s*\\("), name);
@@ -63,6 +63,25 @@ test("power changes require an existing supported profile and fixed identifiers"
   assert.match(rust, /Invalid Windows power plan identifier/);
 });
 
+test("cleanup analysis is bounded and review-only", () => {
+  assert.match(rust, /pub async fn scan_cleanup_candidates/);
+  assert.match(rust, /pub fn open_cleanup_location/);
+  assert.match(rust, /entry_budget/);
+  assert.match(rust, /5_000_usize/);
+  assert.match(rust, /kind\.is_symlink\(\)/);
+  assert.match(rust, /review_only: true/);
+  assert.match(rust, /does not delete, truncate or move any files/);
+  assert.match(rust, /Only predefined user cache\/temp folders can be opened/);
+  assert.match(desktop, /invoke<CleanupScanReport>\("scan_cleanup_candidates"\)/);
+  assert.match(desktop, /invoke<string>\("open_cleanup_location"/);
+  assert.match(app, /active === "maintenance"/);
+});
+
+test("network subprocesses use the bounded shared runner", () => {
+  assert.match(rust, /super::run_command\(program, arguments, 20\)/);
+  assert.match(rust, /run_fixed_command/);
+});
+
 test("system utility and vendor launchers accept fixed catalog IDs", () => {
   assert.match(rust, /utility_catalog\(\)/);
   assert.match(rust, /Unknown system utility/);
@@ -78,4 +97,5 @@ test("all new management pages are reachable from the main navigation", () => {
     assert.match(app, new RegExp('active === "' + section + '"'));
   }
   assert.match(app, /UnifiedManagementPage/);
+  assert.match(app, /id: "maintenance"/);
 });
