@@ -370,7 +370,9 @@ pub fn get_network_neighbours() -> Result<Vec<NetworkNeighbour>, String> {
 }
 
 fn is_private_ipv4(ip: Ipv4Addr) -> bool {
-    ip.is_private() || ip.is_loopback()
+    // Network discovery accepts RFC1918 ranges only. Loopback remains valid for an
+    // individual host-port check, but is not a LAN discovery range.
+    ip.is_private()
 }
 fn parse_private_cidr(value: &str) -> Result<Vec<Ipv4Addr>, String> {
     let (address, prefix) = value.trim().split_once('/').ok_or("Enter a private IPv4 CIDR such as 192.168.1.0/24.")?;
@@ -1002,6 +1004,7 @@ mod tests {
         assert_eq!(parse_private_cidr("192.168.1.0/24").unwrap().len(), 254);
         assert_eq!(parse_private_cidr("10.0.0.0/30").unwrap().len(), 2);
         assert!(parse_private_cidr("8.8.8.0/24").is_err());
+        assert!(parse_private_cidr("127.0.0.0/24").is_err());
         assert!(parse_private_cidr("192.168.1.0/16").is_err());
         assert!(parse_private_cidr("192.168.1.0/23").is_err());
         assert!(parse_private_cidr("192.168.1.0/24;whoami").is_err());
