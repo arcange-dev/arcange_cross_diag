@@ -185,7 +185,7 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
     catch (e) { setError(messageOf(e)); }
     finally { setLoading(false); }
   };
-  const openSettings = async (key: "power" | "display" | "network" | "sound" | "camera" | "privacy" | "bluetooth" | "updates" | "startup") => {
+  const openSettings = async (key: "power" | "display" | "network" | "sound" | "camera" | "privacy" | "bluetooth" | "updates" | "startup" | "apps") => {
     try { setNotice(await openSystemSettingsPage(key)); }
     catch (e) { setError(messageOf(e)); }
   };
@@ -299,7 +299,7 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
 
     {page === "applications" && <>
       <section className="unified-hero"><div><span className="eyebrow">SOFTWARE MANAGEMENT</span><h2>Your installed applications.</h2><p>Read-only inventory from Windows uninstall registry, Linux package database or macOS Applications folders.</p></div><Package size={32}/></section>
-      <div className="unified-inline"><label className="search-field"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name, version or publisher…"/></label><button className="subtle-button" onClick={()=>void loadApps()}><RefreshCw size={14}/> Refresh</button></div>
+      <div className="unified-inline"><label className="search-field"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name, version or publisher…"/></label><button className="primary-button" onClick={()=>void openSettings("apps")}><ExternalLink size={14}/> Open native app manager</button><button className="subtle-button" onClick={()=>void loadApps()}><RefreshCw size={14}/> Refresh</button></div>
       <section className="panel unified-panel"><header><div><h3><Boxes size={17}/> Installed software</h3><p>{visibleApps.length} matching application(s) out of {apps.length} found.</p></div><span className="tiny-tag">READ ONLY</span></header>
         <div className="table-scroll"><table className="unified-table"><thead><tr><th>Application</th><th>Version</th><th>Publisher</th><th>Source</th></tr></thead><tbody>{visibleApps.map((app,i)=><tr key={app.name + (app.version??"") + i}><td>{app.name}</td><td>{app.version??"—"}</td><td>{app.publisher??"—"}</td><td>{app.source}</td></tr>)}</tbody></table></div>
       </section>
