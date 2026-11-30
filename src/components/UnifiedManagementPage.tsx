@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  Activity, AlertTriangle, ArrowDown, ArrowUp, BrainCircuit, Boxes, CheckCircle2,
+  Activity, ArrowDown, ArrowUp, BrainCircuit, Boxes, CheckCircle2,
   Cpu, ExternalLink, Gauge, Laptop, MemoryStick, Network, Package, Power,
   RefreshCw, Router, Search, Settings2, ShieldCheck, Timer, TerminalSquare,
   Wifi, XCircle
@@ -337,6 +337,6 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
   </div>;
 }
 
-function Metric({title,value,detail,percentValue,icon}:{title:string;value:string;detail:string;percentValue:number;icon:React.ReactNode}) {
+function Metric({title,value,detail,percentValue,icon}:{title:string;value:string;detail:string;percentValue:number;icon:ReactNode}) {
   return <article className="unified-metric"><div className="unified-metric-top"><span>{title}</span>{icon}</div><strong>{value}</strong><small>{detail}</small><div className="unified-track"><i style={{width:Math.max(0,Math.min(100,percentValue))+"%"}}/></div></article>;
 }
