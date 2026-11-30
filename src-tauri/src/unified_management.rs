@@ -952,12 +952,25 @@ pub fn open_cleanup_location(candidate_id: String) -> Result<String, String> {
     Ok(format!("Opened {} for manual review. CrossDiag did not delete any files.", candidate.1))
 }
 
+fn is_protected_process_name(name: &str) -> bool {
+    const PROTECTED: &[&str] = &[
+        "system", "system idle process", "registry", "memory compression",
+        "smss.exe", "csrss.exe", "wininit.exe", "services.exe", "lsass.exe",
+        "winlogon.exe", "svchost.exe", "dwm.exe", "fontdrvhost.exe", "explorer.exe",
+        "init", "systemd", "kthreadd", "kworker", "dbus-daemon", "udevd",
+        "systemd-journald", "systemd-logind", "launchd", "kernel_task", "windowserver",
+    ];
+    PROTECTED.iter().any(|protected| protected.eq_ignore_ascii_case(name.trim()))
+}
+
 #[tauri::command]
 pub fn terminate_process(pid: u32, expected_name: String) -> Result<String, String> {
     let expected = expected_name.trim();
     if expected.is_empty() || expected.len() > 260 { return Err("Invalid process name.".into()); }
-    let protected = ["system", "system idle process", "registry", "smss.exe", "csrss.exe", "wininit.exe", "services.exe", "lsass.exe", "winlogon.exe", "explorer.exe", "init", "systemd", "launchd", "kernel_task"];
-    if protected.iter().any(|name| name.eq_ignore_ascii_case(expected)) {
+    if pid == std::process::id() {
+        return Err("CrossDiag cannot terminate its own process from the process manager.".into());
+    }
+    if is_protected_process_name(expected) {
         return Err("CrossDiag blocks termination of protected operating-system processes.".into());
     }
     let mut system = System::new_all();
@@ -999,5 +1012,15 @@ mod tests {
         let mut invalid = MonitorPreferences::default();
         invalid.sample_interval_ms = 10;
         assert!(validate_monitor_preferences(invalid).is_err());
+    }
+
+    #[test]
+    fn critical_processes_are_protected_case_insensitively() {
+        for name in ["System", "svchost.exe", "LSASS.EXE", "systemd", "launchd", "WindowServer"] {
+            assert!(is_protected_process_name(name), "{name} should be protected");
+        }
+        for name in ["notepad.exe", "firefox", "code", "my-worker"] {
+            assert!(!is_protected_process_name(name), "{name} should remain selectable");
+        }
     }
 }
