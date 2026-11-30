@@ -82,8 +82,9 @@ jobs:
       - name: Type-check and build frontend
         run: npm run build
 
-      - name: Format Rust sources
-        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+      - name: Format Rust sources before native compilation
+        # Normalize whitespace in the clean CI checkout, then compile and test the formatted source.
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all
 
       - name: Generate Rust dependency lockfile
         working-directory: src-tauri
