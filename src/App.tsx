@@ -81,7 +81,7 @@ import {
   type RecoveryMediaTarget,
 } from "./lib/desktop";
 
-type Section = "overview" | "monitor" | "hardware" | "performance" | "storage" | "network" | "device-control" | "applications" | "startup" | "assistant" | "utilities" | "drivers" | "updates" | "repair" | "recovery" | "errors" | "cases" | "reports" | "settings";
+type Section = "overview" | "monitor" | "hardware" | "performance" | "storage" | "network" | "device-control" | "applications" | "startup" | "assistant" | "utilities" | "maintenance" | "drivers" | "updates" | "repair" | "recovery" | "errors" | "cases" | "reports" | "settings";
 type NavItem = { id: Section; label: string; icon: LucideIcon; group: "main" | "tools" | "system" };
 
 const navigation: NavItem[] = [
@@ -97,6 +97,7 @@ const navigation: NavItem[] = [
   { id: "startup", label: "Startup apps", icon: CalendarClock, group: "tools" },
   { id: "assistant", label: "Guided assistant", icon: Wrench, group: "tools" },
   { id: "utilities", label: "System utilities", icon: LayoutDashboard, group: "tools" },
+  { id: "maintenance", label: "Safe cleanup", icon: HardDriveDownload, group: "tools" },
   { id: "updates", label: "Update center", icon: ArrowDownToLine, group: "tools" },
   { id: "errors", label: "Fault analyzer", icon: Wrench, group: "tools" },
   { id: "repair", label: "Repair center", icon: Wrench, group: "tools" },
@@ -494,6 +495,7 @@ Continue?`)) return;
           {active === "startup" && <UnifiedManagementPage page="startup" />}
           {active === "assistant" && <UnifiedManagementPage page="assistant" />}
           {active === "utilities" && <UnifiedManagementPage page="utilities" />}
+          {active === "maintenance" && <UnifiedManagementPage page="maintenance" />}
           {active === "hardware" && <HardwarePage snapshot={snapshot} diagnostics={hardwareDiagnostics} loading={loading || hardwareLoading} error={hardwareError} usedMemory={usedMemory} onScan={() => void runHardwareDiagnostics()} />}
           {active === "performance" && <PerformancePage result={performanceResult} loading={performanceLoading} error={performanceError} onRun={(testId, memoryMb) => void runPerformanceCheck(testId, memoryMb)} />}
           {active === "drivers" && <DriversPage diagnostics={hardwareDiagnostics} snapshot={snapshot} loading={hardwareLoading} notice={driverNotice} onScan={() => void runHardwareDiagnostics()} onOpenManager={() => void runDriverManager()} />}
@@ -530,7 +532,7 @@ function NavGroup({ label, items, active, onNavigate }: { label: string; items: 
 }
 
 function pageTitle(section: Section): string {
-  const titles: Record<Section, string> = { overview: "System overview", monitor: "Live system monitor", hardware: "Hardware inventory", performance: "Performance tests", storage: "Storage diagnostics", network: "Network intelligence", "device-control": "Device control center", applications: "Installed applications", startup: "Startup & login apps", assistant: "Guided troubleshooting", utilities: "System utilities", drivers: "Drivers & devices", updates: "Update center", repair: "Repair center", recovery: "BIOS & recovery", errors: "Fault analyzer", cases: "Technician cases", reports: "Reports & history", settings: "Settings & about" };
+  const titles: Record<Section, string> = { overview: "System overview", monitor: "Live system monitor", hardware: "Hardware inventory", performance: "Performance tests", storage: "Storage diagnostics", network: "Network intelligence", "device-control": "Device control center", applications: "Installed applications", startup: "Startup & login apps", assistant: "Guided troubleshooting", utilities: "System utilities", maintenance: "Safe cleanup analysis", drivers: "Drivers & devices", updates: "Update center", repair: "Repair center", recovery: "BIOS & recovery", errors: "Fault analyzer", cases: "Technician cases", reports: "Reports & history", settings: "Settings & about" };
   return titles[section];
 }
 function pageDescription(section: Section): string {
@@ -543,6 +545,7 @@ function pageDescription(section: Section): string {
     startup: "Read-only startup and login registration inventory with native settings handoff.",
     assistant: "Local evidence-based troubleshooting guidance. No automatic repair or unsupported AI diagnosis.",
     utilities: "Launch fixed, allow-listed operating-system utilities such as Task Manager and Activity Monitor.",
+    maintenance: "Review bounded estimates of user cache and temporary-file storage before using native cleanup tools.",
     hardware: "Identify the components installed in this computer and the information the OS can report.",
     performance: "Run short, bounded CPU and memory smoke tests; these do not replace full hardware stress diagnostics.",
     storage: "Inspect physical drives with SMART evidence, endurance estimates and mounted-volume capacity.",
