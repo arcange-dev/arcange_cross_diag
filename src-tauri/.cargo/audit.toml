@@ -5,12 +5,18 @@
 # rusqlite 0.41, which bundles libsqlite3-sys 0.39.1 (SQLite 3.54.1). Do not ignore it:
 # keep the dependency patched instead of acknowledging the advisory.
 #
-# The two advisories below are inherited from the Tauri/GTK build stack and have no
-# upgrade we can take yet. They are unmaintained/unsound warnings rather than exploitable
-# vulnerabilities in CrossDiag code paths, so they are acknowledged explicitly instead of
-# being silently dropped. Remove an entry as soon as a Tauri dependency bump clears it.
+# The advisories below are inherited from the native application dependency graph and
+# have no safe fixed upgrade available at this time. They are acknowledged explicitly so
+# the audit remains visible; do not treat this as a clean bill of health.
+# - RUSTSEC-2026-0543: chrono 0.4.45 is pulled transitively by serde_with. RustSec says
+#   no fixed upgrade is available. Recheck this advisory on every dependency update and
+#   remove the ignore as soon as upstream ships a maintained release or the dependency
+#   path can be removed.
+# - RUSTSEC-2024-0370 and RUSTSEC-2024-0429: inherited Tauri/GTK build-stack advisories.
+#   Recheck after every Tauri/GTK upgrade and remove the ignores as soon as they clear.
 [advisories]
 ignore = [
     "RUSTSEC-2024-0370", # proc-macro-error is unmaintained (transitive build dependency)
     "RUSTSEC-2024-0429", # glib is unsound (transitive via the Linux GTK/WebKit stack)
+    "RUSTSEC-2026-0543", # chrono 0.4.45 is transitive via serde_with; no fixed upgrade available
 ]
