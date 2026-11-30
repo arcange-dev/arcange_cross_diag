@@ -562,19 +562,29 @@ pub async fn get_installed_applications() -> Result<Vec<InstalledApplication>, S
         #[cfg(target_os = "linux")]
         {
             let (program,args,source) = if executable_exists("dpkg-query") {
-                ("dpkg-query", vec!["-W".to_string(), "-f=${binary:Package}\\t${Version}\\t${Maintainer}\\n".to_string()], "dpkg package database")
+                ("dpkg-query", vec!["-W".to_string(), "-f=${binary:Package}\t${Version}\t${Maintainer}\n".to_string()], "dpkg package database")
             } else if executable_exists("rpm") {
-                ("rpm", vec!["-qa".into(), "--qf".into(), "%{NAME}\\t%{VERSION}-%{RELEASE}\\t%{VENDOR}\\n".into()], "RPM database")
+                ("rpm", vec!["-qa".into(), "--qf".into(), "%{NAME}\t%{VERSION}-%{RELEASE}\t%{VENDOR}\n".into()], "RPM database")
             } else if executable_exists("pacman") {
                 ("pacman", vec!["-Q".into()], "Pacman package database")
             } else { return Ok(Vec::new()); };
             let output = Command::new(program).args(args).output().map_err(|e| format!("Package inventory failed: {e}"))?;
             let mut apps = Vec::new();
             for line in String::from_utf8_lossy(&output.stdout).lines().take(1500) {
-                let fields = line.split('\t').collect::<Vec<_>>();
+                let fields = if program == "pacman" {
+                    line.split_whitespace().collect::<Vec<_>>()
+                } else {
+                    line.split('\t').collect::<Vec<_>>()
+                };
                 let name = fields.first().copied().unwrap_or("").trim();
                 if name.is_empty() { continue; }
-                apps.push(InstalledApplication { name: name.into(), version: fields.get(1).map(|v| v.trim().to_string()).filter(|v| !v.is_empty()), publisher: fields.get(2).map(|v| v.trim().to_string()).filter(|v| !v.is_empty()), install_location: None, source: source.into() });
+                apps.push(InstalledApplication {
+                    name: name.into(),
+                    version: fields.get(1).map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
+                    publisher: if program == "pacman" { None } else { fields.get(2).map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) },
+                    install_location: None,
+                    source: source.into(),
+                });
             }
             return Ok(apps);
         }
