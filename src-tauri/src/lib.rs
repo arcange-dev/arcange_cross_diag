@@ -5364,7 +5364,9 @@ pub fn run() {
             unified_management::launch_system_utility,
             unified_management::open_system_settings_page,
             unified_management::open_vendor_support,
-            unified_management::terminate_process
+            unified_management::terminate_process,
+            unified_management::scan_cleanup_candidates,
+            unified_management::open_cleanup_location
         ])
         .run(tauri::generate_context!());
 
