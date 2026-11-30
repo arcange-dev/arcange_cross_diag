@@ -6,12 +6,12 @@ import {
   Wifi, XCircle
 } from "lucide-react";
 import {
-  discoverPrivateNetwork, getInstalledApplications, getLiveMetrics, getLiveMetricsHistory,
+  discoverPrivateNetwork, getHardwareDiagnostics, getInstalledApplications, getLiveMetrics, getLiveMetricsHistory,
   getMonitorPreferences, getNetworkNeighbours, getPowerProfiles, getStartupEntries,
   getSystemUtilities, launchSystemUtility, openSystemSettingsPage, openVendorSupport,
   recordMonitorAlert, runNetworkDiagnostic, saveMonitorPreferences, scanPrivateHostPorts,
   scanCleanupCandidates, openCleanupLocation, setPowerProfile, terminateProcess,
-  type InstalledApplication, type LiveMetricsSnapshot, type MonitorPreferences,
+  type HardwareDiagnostics, type InstalledApplication, type LiveMetricsSnapshot, type MonitorPreferences,
   type NetworkDiagnosticResult, type NetworkDiscoveryResult, type NetworkNeighbour,
   type PowerProfileReport, type StartupEntry, type SystemUtility, type LocalPortScanResult, type CleanupScanReport
 } from "../lib/desktop";
@@ -37,6 +37,7 @@ function messageOf(error: unknown): string { return error instanceof Error ? err
 
 export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage }) {
   const [metrics, setMetrics] = useState<LiveMetricsSnapshot | null>(null);
+  const [hardwareDiagnostics, setHardwareDiagnostics] = useState<HardwareDiagnostics | null>(null);
   const [history, setHistory] = useState<LiveMetricsSnapshot[]>([]);
   const [preferences, setPreferences] = useState<MonitorPreferences>(defaultPreferences);
   const [preferencesMessage, setPreferencesMessage] = useState("");
@@ -119,12 +120,25 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
     } catch (e) { setError(messageOf(e)); }
     finally { setLoading(false); }
   }, []);
+  const refreshHardwareDiagnostics = useCallback(async () => {
+    const result = await getHardwareDiagnostics();
+    setHardwareDiagnostics(result);
+    return result;
+  }, []);
 
   useEffect(() => {
     setError(null); setNotice(null);
     if (page === "live") {
       let active = true;
       let pending = false;
+      let hardwarePending = false;
+      const hardwareTick = async () => {
+        if (!active || hardwarePending) return;
+        hardwarePending = true;
+        try { await refreshHardwareDiagnostics(); }
+        catch (e) { if (active) setError(messageOf(e)); }
+        finally { hardwarePending = false; }
+      };
       const tick = async () => {
         if (!active || pending) return;
         pending = true;
@@ -135,8 +149,10 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
         .then(([saved, stored]) => { if (active) { setPreferences(saved); setHistory(stored); } })
         .catch((e) => { if (active) setError(messageOf(e)); });
       void tick();
+      void hardwareTick();
       const timer = window.setInterval(() => { void tick(); }, preferences.sample_interval_ms);
-      return () => { active = false; window.clearInterval(timer); };
+      const hardwareTimer = window.setInterval(() => { void hardwareTick(); }, 20_000);
+      return () => { active = false; window.clearInterval(timer); window.clearInterval(hardwareTimer); };
     }
     if (page === "network") { void loadNetwork(); return; }
     if (page === "applications") { void loadApps(); return; }
@@ -144,7 +160,7 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
     if (page === "utilities") { void loadUtilities(); return; }
     if (page === "device") { void loadPower(); return; }
     if (page === "maintenance") { void loadCleanup(); return; }
-  }, [page, preferences.sample_interval_ms, pollMetrics, loadNetwork, loadApps, loadStartup, loadUtilities, loadPower, loadCleanup]);
+  }, [page, preferences.sample_interval_ms, pollMetrics, loadNetwork, loadApps, loadStartup, loadUtilities, loadPower, loadCleanup, refreshHardwareDiagnostics]);
 
   const savePreferences = async () => {
     setLoading(true); setPreferencesMessage("");
@@ -251,6 +267,20 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
         <TrendCard title="Memory trend" values={history.map(item=>percent(item.used_memory_bytes,item.total_memory_bytes))} />
       </div>
       {preferences.alerts_enabled && <div className="unified-callout"><ShieldCheck size={18}/><div><strong>System stability guardrails enabled</strong><span>Alerts require sustained CPU load or low available RAM. These are early-warning signals, not BSOD predictions or proof of hardware failure.</span></div></div>}
+      <section className="panel unified-panel"><header><div><h3><Thermometer size={17}/> GPU, thermal & battery telemetry</h3><p>Read-only values from the existing hardware diagnostic providers; refresh every 20 seconds while Live Monitor is open.</p></div><button className="subtle-button" disabled={loading} onClick={()=>void refreshHardwareDiagnostics().catch(e=>setError(messageOf(e)))}><RefreshCw size={14}/> Refresh sensors</button></header>
+        <div className="unified-grid-two">
+          <div>
+            <strong className="unified-subheading">GPU telemetry</strong>
+            {hardwareDiagnostics?.gpu_telemetry.length ? hardwareDiagnostics.gpu_telemetry.map((gpu,index)=><article className="unified-list-row" key={gpu.name+index}><div><strong>{gpu.name}</strong><span>{gpu.source}</span><small>GPU load: {gpu.utilization_percent===null?"Not reported":gpu.utilization_percent.toFixed(1)+"%"} · VRAM: {gpu.memory_used_mib===null?"Not reported":gpu.memory_used_mib+" / "+(gpu.memory_total_mib??"?")+" MiB"}</small><small>Temperature: {gpu.temperature_c===null?"Not reported":gpu.temperature_c+" °C"} · Clock: {gpu.graphics_clock_mhz===null?"Not reported":gpu.graphics_clock_mhz+" MHz"} · Power: {gpu.power_draw_watts===null?"Not reported":gpu.power_draw_watts+" W"}</small></div></article>) : <div className="empty-state">No GPU telemetry provider returned a supported live reading. GPU inventory is available in Hardware Diagnostics.</div>}
+          </div>
+          <div>
+            <strong className="unified-subheading">Hardware sensors</strong>
+            {hardwareDiagnostics?.sensors.length ? hardwareDiagnostics.sensors.slice(0,16).map((sensor,index)=><article className="unified-list-row" key={sensor.name+sensor.source+index}><div><strong>{sensor.name}</strong><span>{sensor.category} · {sensor.source}</span></div><div className="unified-row-action"><em>{Number.isFinite(sensor.value)?sensor.value.toFixed(1)+" "+sensor.unit:"Not reported"}</em><small>{sensor.status}</small></div></article>) : <div className="empty-state">No supported temperature/fan sensors were returned. Missing sensors do not mean the component is faulty.</div>}
+          </div>
+        </div>
+        <div className="unified-small-note">{hardwareDiagnostics?.batteries.length ? hardwareDiagnostics.batteries.map((battery,index)=><span key={battery.name+index}>{battery.name}: charge {battery.charge_percent===null?"unknown":battery.charge_percent+"%"} · capacity retention {battery.health_percent===null?"unknown":battery.health_percent+"%"} · {battery.source}. </span>) : "No battery telemetry was returned (common on desktops)."}</div>
+        {hardwareDiagnostics?.limitations.slice(0,5).map(item=><p className="unified-small-note" key={item}>{item}</p>)}
+      </section>
       <div className="unified-grid-two">
         <section className="panel unified-panel"><header><div><h3><Activity size={17}/> Per-core activity</h3><p>Values reported by the local OS sampler.</p></div><button className="subtle-button" onClick={() => void pollMetrics()}><RefreshCw size={14}/> Refresh</button></header>
           {metrics?.cpu_cores.length ? <div className="unified-core-list">{metrics.cpu_cores.map((core,index)=><div key={core.name + index}><div><strong>{core.name || "Core " + (index+1)}</strong><span>{core.usage_percent.toFixed(1)}% · {core.frequency_mhz.toLocaleString()} MHz</span></div><div className="unified-track"><i style={{width:Math.max(0,Math.min(100,core.usage_percent)) + "%"}}/></div></div>)}</div> : <div className="empty-state">Waiting for a CPU sample.</div>}
