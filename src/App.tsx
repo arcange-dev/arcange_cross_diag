@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { ApplicationUpdatePanel } from "./components/ApplicationUpdatePanel";
 import { StorageTrendPanel } from "./components/StorageTrendPanel";
+import { UnifiedManagementPage } from "./components/UnifiedManagementPage";
 import {
   Activity,
   BatteryCharging,
@@ -80,15 +81,22 @@ import {
   type RecoveryMediaTarget,
 } from "./lib/desktop";
 
-type Section = "overview" | "hardware" | "performance" | "storage" | "drivers" | "updates" | "repair" | "recovery" | "errors" | "cases" | "reports" | "settings";
+type Section = "overview" | "monitor" | "hardware" | "performance" | "storage" | "network" | "device-control" | "applications" | "startup" | "assistant" | "utilities" | "drivers" | "updates" | "repair" | "recovery" | "errors" | "cases" | "reports" | "settings";
 type NavItem = { id: Section; label: string; icon: LucideIcon; group: "main" | "tools" | "system" };
 
 const navigation: NavItem[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard, group: "main" },
+  { id: "monitor", label: "Live monitor", icon: Activity, group: "main" },
   { id: "hardware", label: "Hardware inventory", icon: Cpu, group: "main" },
   { id: "performance", label: "Performance tests", icon: Gauge, group: "main" },
   { id: "storage", label: "Storage health", icon: HardDrive, group: "main" },
+  { id: "network", label: "Network tools", icon: Network, group: "main" },
+  { id: "device-control", label: "Device control", icon: Settings2, group: "main" },
   { id: "drivers", label: "Drivers & devices", icon: Cpu, group: "main" },
+  { id: "applications", label: "Applications", icon: ClipboardList, group: "tools" },
+  { id: "startup", label: "Startup apps", icon: CalendarClock, group: "tools" },
+  { id: "assistant", label: "Guided assistant", icon: Wrench, group: "tools" },
+  { id: "utilities", label: "System utilities", icon: LayoutDashboard, group: "tools" },
   { id: "updates", label: "Update center", icon: ArrowDownToLine, group: "tools" },
   { id: "errors", label: "Fault analyzer", icon: Wrench, group: "tools" },
   { id: "repair", label: "Repair center", icon: Wrench, group: "tools" },
@@ -479,6 +487,13 @@ Continue?`)) return;
           {notice && !error && <div className="alert alert-success"><CheckCircle2 size={17} /><span>{notice}</span><button className="alert-close" aria-label="Dismiss message" onClick={() => setNotice(null)}>×</button></div>}
 
           {active === "overview" && <Overview snapshot={snapshot} loading={loading} usedMemory={usedMemory} storageScan={storageScan} hardwareDiagnostics={hardwareDiagnostics} updateStatus={updateStatus} onNavigate={navigate} onRefresh={() => void refresh()} />}
+          {active === "monitor" && <UnifiedManagementPage page="live" />}
+          {active === "network" && <UnifiedManagementPage page="network" />}
+          {active === "device-control" && <UnifiedManagementPage page="device" />}
+          {active === "applications" && <UnifiedManagementPage page="applications" />}
+          {active === "startup" && <UnifiedManagementPage page="startup" />}
+          {active === "assistant" && <UnifiedManagementPage page="assistant" />}
+          {active === "utilities" && <UnifiedManagementPage page="utilities" />}
           {active === "hardware" && <HardwarePage snapshot={snapshot} diagnostics={hardwareDiagnostics} loading={loading || hardwareLoading} error={hardwareError} usedMemory={usedMemory} onScan={() => void runHardwareDiagnostics()} />}
           {active === "performance" && <PerformancePage result={performanceResult} loading={performanceLoading} error={performanceError} onRun={(testId, memoryMb) => void runPerformanceCheck(testId, memoryMb)} />}
           {active === "drivers" && <DriversPage diagnostics={hardwareDiagnostics} snapshot={snapshot} loading={hardwareLoading} notice={driverNotice} onScan={() => void runHardwareDiagnostics()} onOpenManager={() => void runDriverManager()} />}
@@ -515,12 +530,19 @@ function NavGroup({ label, items, active, onNavigate }: { label: string; items: 
 }
 
 function pageTitle(section: Section): string {
-  const titles: Record<Section, string> = { overview: "System overview", hardware: "Hardware inventory", performance: "Performance tests", storage: "Storage diagnostics", drivers: "Drivers & devices", updates: "Update center", repair: "Repair center", recovery: "BIOS & recovery", errors: "Fault analyzer", cases: "Technician cases", reports: "Reports & history", settings: "Settings & about" };
+  const titles: Record<Section, string> = { overview: "System overview", monitor: "Live system monitor", hardware: "Hardware inventory", performance: "Performance tests", storage: "Storage diagnostics", network: "Network intelligence", "device-control": "Device control center", applications: "Installed applications", startup: "Startup & login apps", assistant: "Guided troubleshooting", utilities: "System utilities", drivers: "Drivers & devices", updates: "Update center", repair: "Repair center", recovery: "BIOS & recovery", errors: "Fault analyzer", cases: "Technician cases", reports: "Reports & history", settings: "Settings & about" };
   return titles[section];
 }
 function pageDescription(section: Section): string {
   const descriptions: Record<Section, string> = {
     overview: "Your PC at a glance. Gather real system data before making a diagnosis.",
+    monitor: "Real-time CPU, memory, process and network telemetry with sustained resource warnings.",
+    network: "Connectivity checks, neighbor cache, and bounded private-LAN discovery for networks you are authorized to assess.",
+    "device-control": "Supported power profiles, operating-system settings and official manufacturer support handoffs.",
+    applications: "Read-only installed application inventory from the local operating system.",
+    startup: "Read-only startup and login registration inventory with native settings handoff.",
+    assistant: "Local evidence-based troubleshooting guidance. No automatic repair or unsupported AI diagnosis.",
+    utilities: "Launch fixed, allow-listed operating-system utilities such as Task Manager and Activity Monitor.",
     hardware: "Identify the components installed in this computer and the information the OS can report.",
     performance: "Run short, bounded CPU and memory smoke tests; these do not replace full hardware stress diagnostics.",
     storage: "Inspect physical drives with SMART evidence, endurance estimates and mounted-volume capacity.",
