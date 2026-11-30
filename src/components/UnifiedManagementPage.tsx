@@ -1,0 +1,342 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Activity, AlertTriangle, ArrowDown, ArrowUp, BrainCircuit, Boxes, CheckCircle2,
+  Cpu, ExternalLink, Gauge, Laptop, MemoryStick, Network, Package, Power,
+  RefreshCw, Router, Search, Settings2, ShieldCheck, Timer, TerminalSquare,
+  Wifi, XCircle
+} from "lucide-react";
+import {
+  discoverPrivateNetwork, getInstalledApplications, getLiveMetrics, getLiveMetricsHistory,
+  getMonitorPreferences, getNetworkNeighbours, getPowerProfiles, getStartupEntries,
+  getSystemUtilities, launchSystemUtility, openSystemSettingsPage, openVendorSupport,
+  recordMonitorAlert, runNetworkDiagnostic, saveMonitorPreferences, scanPrivateHostPorts,
+  setPowerProfile, terminateProcess,
+  type InstalledApplication, type LiveMetricsSnapshot, type MonitorPreferences,
+  type NetworkDiagnosticResult, type NetworkDiscoveryResult, type NetworkNeighbour,
+  type PowerProfileReport, type StartupEntry, type SystemUtility, type LocalPortScanResult
+} from "../lib/desktop";
+
+export type UnifiedManagementPage = "live" | "network" | "applications" | "startup" | "utilities" | "device" | "assistant";
+
+const defaultPreferences: MonitorPreferences = {
+  sample_interval_ms: 1200, cpu_alert_percent: 90, cpu_sustain_seconds: 30,
+  memory_available_alert_percent: 10, memory_sustain_seconds: 15, alerts_enabled: true
+};
+
+function bytes(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return "Not reported";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let amount = value, index = 0;
+  while (amount >= 1024 && index < units.length - 1) { amount /= 1024; index++; }
+  return amount.toFixed(index > 1 ? 1 : 0) + " " + units[index];
+}
+function percent(value: number, total: number): number {
+  return total > 0 ? Math.max(0, Math.min(100, value / total * 100)) : 0;
+}
+function messageOf(error: unknown): string { return error instanceof Error ? error.message : String(error); }
+
+export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage }) {
+  const [metrics, setMetrics] = useState<LiveMetricsSnapshot | null>(null);
+  const [history, setHistory] = useState<LiveMetricsSnapshot[]>([]);
+  const [preferences, setPreferences] = useState<MonitorPreferences>(defaultPreferences);
+  const [preferencesMessage, setPreferencesMessage] = useState("");
+  const [apps, setApps] = useState<InstalledApplication[]>([]);
+  const [startup, setStartup] = useState<StartupEntry[]>([]);
+  const [utilities, setUtilities] = useState<SystemUtility[]>([]);
+  const [power, setPower] = useState<PowerProfileReport | null>(null);
+  const [neighbours, setNeighbours] = useState<NetworkNeighbour[]>([]);
+  const [target, setTarget] = useState("1.1.1.1");
+  const [networkTool, setNetworkTool] = useState<"ping" | "dns_lookup" | "traceroute">("ping");
+  const [networkResult, setNetworkResult] = useState<NetworkDiagnosticResult | null>(null);
+  const [portResult, setPortResult] = useState<LocalPortScanResult | null>(null);
+  const [cidr, setCidr] = useState("192.168.1.0/24");
+  const [discovery, setDiscovery] = useState<NetworkDiscoveryResult | null>(null);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [symptom, setSymptom] = useState("");
+  const [assistantText, setAssistantText] = useState("");
+  const [vendor, setVendor] = useState("lenovo");
+  const [terminatingPid, setTerminatingPid] = useState<number | null>(null);
+  const cpuHighSince = useRef<number | null>(null);
+  const memoryLowSince = useRef<number | null>(null);
+  const lastAlertAt = useRef<Record<string, number>>({});
+
+  const pollMetrics = useCallback(async () => {
+    const sample = await getLiveMetrics();
+    setMetrics(sample);
+    setHistory((items) => [...items.slice(-119), sample]);
+    const now = Date.now();
+    const freePercent = percent(sample.available_memory_bytes, sample.total_memory_bytes);
+    const checks = [
+      { key: "cpu_sustained_high", active: sample.cpu_usage_percent >= preferences.cpu_alert_percent, seconds: preferences.cpu_sustain_seconds, since: cpuHighSince, text: "CPU load remains above " + preferences.cpu_alert_percent + "% for " + preferences.cpu_sustain_seconds + " seconds. Review high-usage processes and cooling evidence." },
+      { key: "memory_available_low", active: freePercent <= preferences.memory_available_alert_percent, seconds: preferences.memory_sustain_seconds, since: memoryLowSince, text: "Available memory is at or below " + preferences.memory_available_alert_percent + "%. Review memory-heavy processes and commit pressure." }
+    ];
+    for (const check of checks) {
+      if (!check.active) { check.since.current = null; continue; }
+      if (check.since.current === null) check.since.current = now;
+      if (preferences.alerts_enabled && (now - check.since.current) / 1000 >= check.seconds && now - (lastAlertAt.current[check.key] ?? 0) > 60_000) {
+        lastAlertAt.current[check.key] = now;
+        setNotice(check.text);
+        void recordMonitorAlert("warning", check.key, check.text).catch(() => undefined);
+      }
+    }
+    return sample;
+  }, [preferences]);
+
+  const loadStartup = useCallback(async () => {
+    setLoading(true); setError(null);
+    try { setStartup(await getStartupEntries()); } catch (e) { setError(messageOf(e)); }
+    finally { setLoading(false); }
+  }, []);
+  const loadApps = useCallback(async () => {
+    setLoading(true); setError(null);
+    try { setApps(await getInstalledApplications()); } catch (e) { setError(messageOf(e)); }
+    finally { setLoading(false); }
+  }, []);
+  const loadUtilities = useCallback(async () => {
+    setLoading(true); setError(null);
+    try { setUtilities(await getSystemUtilities()); } catch (e) { setError(messageOf(e)); }
+    finally { setLoading(false); }
+  }, []);
+  const loadPower = useCallback(async () => {
+    setLoading(true); setError(null);
+    try { setPower(await getPowerProfiles()); } catch (e) { setError(messageOf(e)); }
+    finally { setLoading(false); }
+  }, []);
+  const loadNetwork = useCallback(async () => {
+    setLoading(true); setError(null);
+    try {
+      const result = await Promise.all([getLiveMetrics(), getNetworkNeighbours()]);
+      setMetrics(result[0]); setNeighbours(result[1]);
+    } catch (e) { setError(messageOf(e)); }
+    finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => {
+    setError(null); setNotice(null);
+    if (page === "live") {
+      let active = true;
+      let pending = false;
+      const tick = async () => {
+        if (!active || pending) return;
+        pending = true;
+        try { await pollMetrics(); } catch (e) { if (active) setError(messageOf(e)); }
+        finally { pending = false; }
+      };
+      void Promise.all([getMonitorPreferences(), getLiveMetricsHistory(90)])
+        .then(([saved, stored]) => { if (active) { setPreferences(saved); setHistory(stored); } })
+        .catch((e) => { if (active) setError(messageOf(e)); });
+      void tick();
+      const timer = window.setInterval(() => { void tick(); }, preferences.sample_interval_ms);
+      return () => { active = false; window.clearInterval(timer); };
+    }
+    if (page === "network") { void loadNetwork(); return; }
+    if (page === "applications") { void loadApps(); return; }
+    if (page === "startup") { void loadStartup(); return; }
+    if (page === "utilities") { void loadUtilities(); return; }
+    if (page === "device") { void loadPower(); return; }
+  }, [page, preferences.sample_interval_ms, pollMetrics, loadNetwork, loadApps, loadStartup, loadUtilities, loadPower]);
+
+  const savePreferences = async () => {
+    setLoading(true); setPreferencesMessage("");
+    try { const saved = await saveMonitorPreferences(preferences); setPreferences(saved); setPreferencesMessage("Monitoring preferences saved to local SQLite."); }
+    catch (e) { setPreferencesMessage(messageOf(e)); }
+    finally { setLoading(false); }
+  };
+  const runNetwork = async () => {
+    setLoading(true); setError(null); setNetworkResult(null);
+    try { setNetworkResult(await runNetworkDiagnostic(networkTool, target)); }
+    catch (e) { setError(messageOf(e)); }
+    finally { setLoading(false); }
+  };
+  const runPorts = async () => {
+    if (!window.confirm("Check the fixed common TCP ports on " + target + "? Only loopback/private IPs are accepted. Continue only for a device you own or are authorized to assess.")) return;
+    setLoading(true); setError(null); setPortResult(null);
+    try { setPortResult(await scanPrivateHostPorts(target)); }
+    catch (e) { setError(messageOf(e)); }
+    finally { setLoading(false); }
+  };
+  const runDiscovery = async () => {
+    if (!window.confirm("Discover responsive devices in " + cidr + "? Only private IPv4 ranges /24 to /30 are accepted. Scan only your own or an authorized network.")) return;
+    setLoading(true); setError(null); setDiscovery(null);
+    try { setDiscovery(await discoverPrivateNetwork(cidr)); }
+    catch (e) { setError(messageOf(e)); }
+    finally { setLoading(false); }
+  };
+  const openUtility = async (id: string) => {
+    setLoading(true); setError(null);
+    try { setNotice(await launchSystemUtility(id)); }
+    catch (e) { setError(messageOf(e)); }
+    finally { setLoading(false); }
+  };
+  const changePower = async (id: string) => {
+    if (!window.confirm("Change the active system power profile? This may affect performance, battery runtime and thermal behavior.")) return;
+    setLoading(true); setError(null);
+    try { setNotice(await setPowerProfile(id)); await loadPower(); }
+    catch (e) { setError(messageOf(e)); }
+    finally { setLoading(false); }
+  };
+  const openSettings = async (key: "power" | "display" | "network" | "sound" | "camera" | "privacy" | "bluetooth" | "updates" | "startup") => {
+    try { setNotice(await openSystemSettingsPage(key)); }
+    catch (e) { setError(messageOf(e)); }
+  };
+  const askVendor = async () => {
+    try { setNotice(await openVendorSupport(vendor as "lenovo" | "hp" | "dell" | "asus" | "acer" | "msi" | "apple" | "microsoft" | "generic")); }
+    catch (e) { setError(messageOf(e)); }
+  };
+  const endProcess = async (pid: number, name: string) => {
+    if (!window.confirm("End " + name + " (PID " + pid + ")? Unsaved work may be lost. Continue only if you recognize the application.")) return;
+    setTerminatingPid(pid); setError(null);
+    try { setNotice(await terminateProcess(pid, name)); await pollMetrics(); }
+    catch (e) { setError(messageOf(e)); }
+    finally { setTerminatingPid(null); }
+  };
+  const visibleApps = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return q ? apps.filter((item) => (item.name + " " + (item.version ?? "") + " " + (item.publisher ?? "")).toLowerCase().includes(q)) : apps;
+  }, [apps, search]);
+  const visibleStartup = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return q ? startup.filter((item) => (item.name + " " + item.location + " " + (item.command_summary ?? "")).toLowerCase().includes(q)) : startup;
+  }, [startup, search]);
+  const downloadRate = metrics?.network_interfaces.reduce((sum, item) => sum + item.received_bytes_per_sec, 0) ?? 0;
+  const uploadRate = metrics?.network_interfaces.reduce((sum, item) => sum + item.transmitted_bytes_per_sec, 0) ?? 0;
+  const usedMemory = metrics ? percent(metrics.used_memory_bytes, metrics.total_memory_bytes) : 0;
+  const availableMemory = metrics ? percent(metrics.available_memory_bytes, metrics.total_memory_bytes) : 0;
+
+  const runAssistant = async () => {
+    setLoading(true); setError(null); setAssistantText("");
+    try {
+      const [sample, system] = await Promise.all([
+        getLiveMetrics(),
+        import("../lib/desktop").then((api) => api.getSystemSnapshot())
+      ]);
+      const notes: string[] = [];
+      const query = symptom.toLowerCase();
+      if (sample.cpu_usage_percent >= 85) notes.push("Current CPU utilization is " + sample.cpu_usage_percent.toFixed(1) + "%. Review the top processes and compare with an idle sample.");
+      if (sample.total_memory_bytes > 0 && sample.available_memory_bytes / sample.total_memory_bytes < 0.12) notes.push("Available RAM is " + (sample.available_memory_bytes / sample.total_memory_bytes * 100).toFixed(1) + "%. Check memory-heavy applications and commit/swap pressure.");
+      if (/crash|bsod|blue screen|bugcheck|whea/.test(query)) notes.push("High CPU/RAM usage alone cannot predict a BSOD. Review BugCheck, WHEA-Logger, driver and storage events around the crash time; preserve crash dumps before changing drivers.");
+      if (/hot|heat|fan|temperature|thermal/.test(query)) notes.push("Review supported CPU/GPU/NVMe temperatures and hardware-reported limits. An unavailable sensor does not prove a cooling failure.");
+      if (/wifi|internet|network|dns/.test(query)) notes.push("Separate local gateway reachability, DNS lookup, traceroute and neighbor-cache evidence. Do not assume a failed ping proves an adapter fault.");
+      if (/disk|ssd|hdd|storage/.test(query)) notes.push("Run a SMART scan, review raw drive warnings and back up important data before repair operations.");
+      if (!notes.length) notes.push("Collect fresh live metrics and hardware diagnostics while the symptom is occurring. This local rule-based assistant will not invent a fault when evidence is insufficient.");
+      setAssistantText("PC: " + system.os_name + " " + system.os_version + " · " + system.manufacturer + " " + system.model + "\n\n" + notes.join("\n\n"));
+    } catch (e) { setError(messageOf(e)); }
+    finally { setLoading(false); }
+  };
+
+  return <div className="unified-page">
+    {error && <div className="inline-error"><XCircle size={15}/>{error}</div>}
+    {notice && <div className="monitor-message"><ShieldCheck size={15}/>{notice}</div>}
+
+    {page === "live" && <>
+      <section className="unified-hero"><div><span className="eyebrow">CROSSDIAG MONITOR</span><h2>See what your PC is doing — right now.</h2><p>Native CPU, memory, process and network telemetry. Sustained warning rules are stored locally in SQLite.</p></div><div className="unified-live-tag"><span/> LIVE SAMPLING</div></section>
+      <div className="unified-metrics">
+        <Metric title="CPU utilization" value={metrics ? metrics.cpu_usage_percent.toFixed(1) + "%" : "—"} detail={(metrics?.cpu_cores.length ?? 0) + " logical processors"} percentValue={metrics?.cpu_usage_percent ?? 0} icon={<Cpu/>}/>
+        <Metric title="Memory used" value={metrics ? usedMemory.toFixed(1) + "%" : "—"} detail={bytes(metrics?.used_memory_bytes ?? 0) + " / " + bytes(metrics?.total_memory_bytes ?? 0)} percentValue={usedMemory} icon={<MemoryStick/>}/>
+        <Metric title="Network download" value={bytes(downloadRate) + "/s"} detail="Reported interface receive rates" percentValue={Math.min(100, downloadRate / 1_000_000 * 10)} icon={<ArrowDown/>}/>
+        <Metric title="Network upload" value={bytes(uploadRate) + "/s"} detail="Reported interface transmit rates" percentValue={Math.min(100, uploadRate / 1_000_000 * 10)} icon={<ArrowUp/>}/>
+      </div>
+      {preferences.alerts_enabled && <div className="unified-callout"><ShieldCheck size={18}/><div><strong>System stability guardrails enabled</strong><span>Alerts require sustained CPU load or low available RAM. These are early-warning signals, not BSOD predictions or proof of hardware failure.</span></div></div>}
+      <div className="unified-grid-two">
+        <section className="panel unified-panel"><header><div><h3><Activity size={17}/> Per-core activity</h3><p>Values reported by the local OS sampler.</p></div><button className="subtle-button" onClick={() => void pollMetrics()}><RefreshCw size={14}/> Refresh</button></header>
+          {metrics?.cpu_cores.length ? <div className="unified-core-list">{metrics.cpu_cores.map((core,index)=><div key={core.name + index}><div><strong>{core.name || "Core " + (index+1)}</strong><span>{core.usage_percent.toFixed(1)}% · {core.frequency_mhz.toLocaleString()} MHz</span></div><div className="unified-track"><i style={{width:Math.max(0,Math.min(100,core.usage_percent)) + "%"}}/></div></div>)}</div> : <div className="empty-state">Waiting for a CPU sample.</div>}
+          <div className="unified-small-note">Available memory: {bytes(metrics?.available_memory_bytes ?? 0)} ({availableMemory.toFixed(1)}%) · Swap used: {bytes(metrics?.used_swap_bytes ?? 0)}</div>
+        </section>
+        <section className="panel unified-panel"><header><div><h3><Gauge size={17}/> Alert preferences</h3><p>Saved locally in CrossDiag SQLite.</p></div></header>
+          <div className="unified-settings-grid">
+            <label>CPU threshold %<input type="number" min={70} max={100} value={preferences.cpu_alert_percent} onChange={(e)=>setPreferences(v=>({...v,cpu_alert_percent:Number(e.target.value)}))}/></label>
+            <label>CPU duration sec<input type="number" min={10} max={300} value={preferences.cpu_sustain_seconds} onChange={(e)=>setPreferences(v=>({...v,cpu_sustain_seconds:Number(e.target.value)}))}/></label>
+            <label>Available RAM %<input type="number" min={5} max={30} value={preferences.memory_available_alert_percent} onChange={(e)=>setPreferences(v=>({...v,memory_available_alert_percent:Number(e.target.value)}))}/></label>
+            <label>RAM duration sec<input type="number" min={5} max={300} value={preferences.memory_sustain_seconds} onChange={(e)=>setPreferences(v=>({...v,memory_sustain_seconds:Number(e.target.value)}))}/></label>
+          </div>
+          <div className="unified-actions"><label><input type="checkbox" checked={preferences.alerts_enabled} onChange={(e)=>setPreferences(v=>({...v,alerts_enabled:e.target.checked}))}/> Enable warnings</label><button className="primary-button" onClick={() => void savePreferences()}><ShieldCheck size={14}/> Save preferences</button></div>
+          {preferencesMessage && <p className="unified-small-note">{preferencesMessage}</p>}
+        </section>
+      </div>
+      <section className="panel unified-panel"><header><div><h3><Activity size={17}/> Top processes</h3><p>Ending a process can lose unsaved work. Review the name before proceeding.</p></div><span className="tiny-tag">TOP 20</span></header>
+        <div className="table-scroll"><table className="unified-table"><thead><tr><th>Process</th><th>PID</th><th>CPU</th><th>Memory</th><th>Status</th><th/></tr></thead><tbody>{metrics?.processes.map(p=><tr key={p.pid + "-" + p.name}><td>{p.name || "Unknown"}</td><td>{p.pid}</td><td>{p.cpu_percent.toFixed(1)}%</td><td>{bytes(p.memory_bytes)}</td><td>{p.status}</td><td><button className="danger-link" disabled={terminatingPid===p.pid} onClick={() => void endProcess(p.pid,p.name)}>{terminatingPid===p.pid?"Ending…":"End task"}</button></td></tr>)}</tbody></table></div>
+      </section>
+      <div className="unified-small-note">Sampling interval: {preferences.sample_interval_ms} ms · local display buffer: {history.length} samples. Process visibility depends on OS permissions. CrossDiag does not run stress tests automatically.</div>
+    </>}
+
+    {page === "network" && <>
+      <section className="unified-hero"><div><span className="eyebrow">NETWORK INTELLIGENCE</span><h2>Understand your local network.</h2><p>Throughput, connectivity, neighbor cache and limited private-LAN discovery.</p></div><Wifi size={32}/></section>
+      <div className="unified-metrics">
+        <Metric title="Download" value={bytes(downloadRate)+"/s"} detail="All reported interfaces" percentValue={Math.min(100,downloadRate/1_000_000*10)} icon={<ArrowDown/>}/>
+        <Metric title="Upload" value={bytes(uploadRate)+"/s"} detail="All reported interfaces" percentValue={Math.min(100,uploadRate/1_000_000*10)} icon={<ArrowUp/>}/>
+        <Metric title="Interfaces" value={String(metrics?.network_interfaces.length ?? 0)} detail="Physical and virtual adapters" percentValue={metrics?.network_interfaces.length ? 100 : 0} icon={<Network/>}/>
+        <Metric title="Cached neighbors" value={String(neighbours.length)} detail="OS ARP/neighbor cache" percentValue={Math.min(100,neighbours.length*5)} icon={<Router/>}/>
+      </div>
+      <div className="unified-grid-two">
+        <section className="panel unified-panel"><header><div><h3><Wifi size={17}/> Connectivity tests</h3><p>Fixed native tools, not arbitrary shell input.</p></div></header>
+          <label>Test<select value={networkTool} onChange={e=>setNetworkTool(e.target.value as typeof networkTool)}><option value="ping">Ping</option><option value="dns_lookup">DNS lookup</option><option value="traceroute">Traceroute</option></select></label>
+          <label>Hostname or IP<input maxLength={253} value={target} onChange={e=>setTarget(e.target.value)} placeholder="example.com or 192.168.1.1"/></label>
+          <button className="primary-button" disabled={loading} onClick={()=>void runNetwork()}><Activity size={15}/> Run diagnostic</button>
+          {networkResult && <div className="unified-output"><strong>{networkResult.tool} · {networkResult.target} · exit {networkResult.exit_code ?? "unknown"}</strong><pre>{networkResult.output || "No output returned."}</pre>{networkResult.limitations.map(v=><small key={v}>{v}</small>)}</div>}
+        </section>
+        <section className="panel unified-panel"><header><div><h3><Network size={17}/> Authorized private host port check</h3><p>Only common TCP ports on loopback/private addresses.</p></div></header>
+          <label>Private IP<input maxLength={64} value={target} onChange={e=>setTarget(e.target.value)}/></label>
+          <button className="warning-button" disabled={loading} onClick={()=>void runPorts()}><ShieldCheck size={15}/> Check common ports</button>
+          {portResult && <div className="unified-results">{portResult.findings.map(f=><div key={f.port}><span>{f.port} · {f.service}</span><strong>{f.open?"Open":"Not detected"}</strong></div>)}</div>}
+        </section>
+      </div>
+      <section className="panel unified-panel"><header><div><h3><Router size={17}/> Private network discovery</h3><p>RFC1918 /24–/30 ranges. Scan only networks you own or are authorized to assess.</p></div></header>
+        <div className="unified-inline"><label>Private IPv4 CIDR<input maxLength={32} value={cidr} onChange={e=>setCidr(e.target.value)}/></label><button className="warning-button" disabled={loading} onClick={()=>void runDiscovery()}><Network size={15}/> Discover devices</button></div>
+        {discovery && <><div className="unified-small-note">{discovery.discovered_hosts.length} responsive host(s) · {discovery.addresses_checked} addresses checked · {discovery.cidr}</div><div className="table-scroll"><table className="unified-table"><thead><tr><th>IP</th><th>Responsive ports</th></tr></thead><tbody>{discovery.discovered_hosts.map(h=><tr key={h.ip_address}><td>{h.ip_address}</td><td>{h.responsive_tcp_ports.join(", ")}</td></tr>)}</tbody></table></div></>}
+      </section>
+      <section className="panel unified-panel"><header><div><h3><Router size={17}/> Neighbor cache</h3><p>Devices already present in the OS ARP/neighbor cache.</p></div><button className="subtle-button" onClick={()=>void loadNetwork()}><RefreshCw size={14}/> Refresh</button></header><div className="table-scroll"><table className="unified-table"><thead><tr><th>IP</th><th>MAC</th><th>Interface</th><th>State</th></tr></thead><tbody>{neighbours.map(n=><tr key={n.ip_address}><td>{n.ip_address}</td><td>{n.mac_address??"Not reported"}</td><td>{n.interface??"—"}</td><td>{n.state??"Cached"}</td></tr>)}</tbody></table></div></section>
+    </>}
+
+    {page === "applications" && <>
+      <section className="unified-hero"><div><span className="eyebrow">SOFTWARE MANAGEMENT</span><h2>Your installed applications.</h2><p>Read-only inventory from Windows uninstall registry, Linux package database or macOS Applications folders.</p></div><Package size={32}/></section>
+      <div className="unified-inline"><label className="search-field"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name, version or publisher…"/></label><button className="subtle-button" onClick={()=>void loadApps()}><RefreshCw size={14}/> Refresh</button></div>
+      <section className="panel unified-panel"><header><div><h3><Boxes size={17}/> Installed software</h3><p>{visibleApps.length} matching application(s) out of {apps.length} found.</p></div><span className="tiny-tag">READ ONLY</span></header>
+        <div className="table-scroll"><table className="unified-table"><thead><tr><th>Application</th><th>Version</th><th>Publisher</th><th>Source</th></tr></thead><tbody>{visibleApps.map((app,i)=><tr key={app.name + (app.version??"") + i}><td>{app.name}</td><td>{app.version??"—"}</td><td>{app.publisher??"—"}</td><td>{app.source}</td></tr>)}</tbody></table></div>
+      </section>
+      <div className="unified-callout"><ShieldCheck size={17}/><div><strong>No silent uninstalling</strong><span>Remove applications through OS app settings or the trusted package manager after reviewing the selected package.</span></div></div>
+    </>}
+
+    {page === "startup" && <>
+      <section className="unified-hero"><div><span className="eyebrow">STARTUP & LOGIN</span><h2>Review what launches with your computer.</h2><p>Windows startup registrations, Linux XDG autostart and macOS LaunchAgents/Daemons.</p></div><Timer size={32}/></section>
+      <div className="unified-inline"><label className="search-field"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search startup item or location…"/></label><button className="primary-button" onClick={()=>void openSettings("startup")}><ExternalLink size={14}/> Native startup settings</button><button className="subtle-button" onClick={()=>void loadStartup()}><RefreshCw size={14}/> Refresh</button></div>
+      <section className="panel unified-panel"><header><div><h3><Timer size={17}/> Startup entries</h3><p>{visibleStartup.length} matching entries. Unknown states are not guessed.</p></div></header>
+        {visibleStartup.map((entry,i)=><article className="unified-list-row" key={entry.location + i}><div><strong>{entry.name}</strong><span>{entry.location}</span><small>{entry.source}</small>{entry.command_summary&&<code>{entry.command_summary}</code>}</div><em>{entry.enabled===true?"Reported enabled":entry.enabled===false?"Reported disabled":"State unknown"}</em></article>)}
+        {!visibleStartup.length&&<div className="empty-state">No startup registrations found or inventory is unavailable.</div>}
+      </section>
+      <div className="unified-callout"><ShieldCheck size={17}/><div><strong>Changes are handed to the OS</strong><span>CrossDiag does not directly edit registry keys, startup files or launchd jobs. Use the native manager for changes.</span></div></div>
+    </>}
+
+    {page === "utilities" && <>
+      <section className="unified-hero"><div><span className="eyebrow">SYSTEM UTILITIES</span><h2>Open the tools built into your OS.</h2><p>Fixed allow-listed Windows, Linux and macOS utility launchers.</p></div><TerminalSquare size={32}/></section>
+      <div className="unified-inline"><span className="unified-small-note">{utilities.length} catalogued utilities</span><button className="subtle-button" onClick={()=>void loadUtilities()}><RefreshCw size={14}/> Refresh</button></div>
+      <div className="unified-utility-grid">{utilities.map(item=><article className="unified-utility-card" key={item.id}><div><strong>{item.name}</strong><span>{item.category}</span></div><p>{item.description}</p><small>{item.available?"Available on this system":"Not detected / may require another desktop environment"}</small><button className="primary-button" disabled={!item.available||loading} onClick={()=>void openUtility(item.id)}><ExternalLink size={14}/> Open utility</button></article>)}</div>
+    </>}
+
+    {page === "device" && <>
+      <section className="unified-hero"><div><span className="eyebrow">DEVICE CONTROL CENTER</span><h2>Manage supported hardware and native settings.</h2><p>Power profiles and manufacturer support. Controls appear only where the OS or OEM exposes them.</p></div><Laptop size={32}/></section>
+      <section className="panel unified-panel"><header><div><h3><Power size={17}/> Power profiles</h3><p>{power?.provider??"Checking power provider"}</p></div><button className="subtle-button" onClick={()=>void loadPower()}><RefreshCw size={14}/> Refresh</button></header>
+        {power?.profiles.length ? power.profiles.map(profile=><article className="unified-list-row" key={profile.id}><div><strong>{profile.name}</strong><span>{profile.description}</span></div><div className="unified-row-action"><em>{profile.active?"Active":"Available"}</em><button className="tiny-action-button" disabled={profile.active||!power.can_change_profile||loading} onClick={()=>void changePower(profile.id)}>Apply</button></div></article>) : <div className="empty-state">{power?.limitations.join(" ")??"Loading supported profiles…"}</div>}
+        {power?.limitations.map(v=><p className="unified-small-note" key={v}>{v}</p>)}
+      </section>
+      <section className="panel unified-panel"><header><div><h3><Settings2 size={17}/> Operating-system settings</h3><p>Open native controls exposed by this platform.</p></div></header>
+        <div className="unified-settings-shortcuts">{(["power","display","network","sound","camera","privacy","bluetooth","updates","startup"] as const).map(k=><button key={k} className="subtle-button" onClick={()=>void openSettings(k)}>{k[0].toUpperCase()+k.slice(1)}</button>)}</div>
+      </section>
+      <section className="panel unified-panel"><header><div><h3><Laptop size={17}/> Manufacturer support</h3><p>Fan curves, charge thresholds, lighting and firmware settings remain model-dependent.</p></div></header>
+        <div className="unified-inline"><label>Manufacturer<select value={vendor} onChange={e=>setVendor(e.target.value)}><option value="lenovo">Lenovo</option><option value="hp">HP</option><option value="dell">Dell</option><option value="asus">ASUS</option><option value="acer">Acer</option><option value="msi">MSI</option><option value="apple">Apple</option><option value="microsoft">Microsoft Surface</option><option value="generic">Generic</option></select></label><button className="primary-button" onClick={()=>void askVendor()}><ExternalLink size={14}/> Open official support</button></div>
+      </section>
+    </>}
+
+    {page === "assistant" && <>
+      <section className="unified-hero"><div><span className="eyebrow">GUIDED TROUBLESHOOTING</span><h2>Describe the problem. Start with evidence.</h2><p>Local rule-based guidance; no system information is sent to an AI cloud service here.</p></div><BrainCircuit size={32}/></section>
+      <section className="panel unified-panel"><header><div><h3><BrainCircuit size={17}/> What is happening?</h3><p>Include symptoms, timing and recent changes.</p></div></header><textarea className="unified-textarea" maxLength={1200} value={symptom} onChange={e=>setSymptom(e.target.value)} placeholder="Example: The computer becomes slow, memory usage rises and the fans become loud after opening several applications…"/><div className="unified-actions"><span>{symptom.length}/1200 characters</span><button className="primary-button" disabled={!symptom.trim()||loading} onClick={()=>void runAssistant()}><BrainCircuit size={15}/> Analyze local evidence</button></div></section>
+      {assistantText&&<section className="panel unified-panel"><header><div><h3><CheckCircle2 size={17}/> Evidence-based guidance</h3><p>Based on the latest local system metrics.</p></div></header><pre className="unified-assistant-output">{assistantText}</pre><p className="unified-small-note">This assistant cannot guarantee BSOD prevention or diagnose every hardware failure. Verify recommendations against actual logs, sensors and vendor guidance.</p></section>}
+    </>}
+  </div>;
+}
+
+function Metric({title,value,detail,percentValue,icon}:{title:string;value:string;detail:string;percentValue:number;icon:React.ReactNode}) {
+  return <article className="unified-metric"><div className="unified-metric-top"><span>{title}</span>{icon}</div><strong>{value}</strong><small>{detail}</small><div className="unified-track"><i style={{width:Math.max(0,Math.min(100,percentValue))+"%"}}/></div></article>;
+}
