@@ -524,7 +524,7 @@ export type PowerProfileReport = {
   can_change_profile: boolean; provider: string; limitations: string[];
 };
 export type SystemUtility = { id: string; name: string; category: string; description: string; available: boolean; provider: string | null };
-export type SystemSettingsPage = "power" | "display" | "network" | "sound" | "camera" | "privacy" | "bluetooth" | "updates" | "startup";
+export type SystemSettingsPage = "power" | "display" | "network" | "sound" | "camera" | "privacy" | "bluetooth" | "updates" | "startup" | "apps";
 
 export async function getLiveMetrics(): Promise<LiveMetricsSnapshot> {
   requireDesktop();
