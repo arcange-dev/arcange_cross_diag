@@ -10,7 +10,7 @@ const page = await readFile(new URL("../src/components/UnifiedManagementPage.tsx
 test("unified management command surface is present in native backend", () => {
   for (const name of [
     "get_live_metrics", "get_live_metrics_history", "get_monitor_preferences",
-    "save_monitor_preferences", "record_monitor_alert", "run_network_diagnostic",
+    "save_monitor_preferences", "record_monitor_alert", "get_monitor_alerts", "run_network_diagnostic",
     "get_network_neighbours", "scan_private_host_ports", "discover_private_network",
     "get_startup_entries", "get_installed_applications", "get_power_profiles",
     "set_power_profile", "get_system_utilities", "launch_system_utility", "scan_cleanup_candidates", "open_cleanup_location",
@@ -19,6 +19,15 @@ test("unified management command surface is present in native backend", () => {
     assert.match(rust, new RegExp("fn\\s+" + name + "\\s*\\("), name);
     assert.match(desktop, new RegExp('invoke<[^>]+>\\("' + name + '"'), "frontend wrapper for " + name);
   }
+});
+
+test("monitor alerts are persisted and surfaced in the live dashboard", () => {
+  assert.match(rust, /pub fn get_monitor_alerts/);
+  assert.match(rust, /SELECT id, created_at, severity, alert_code, message FROM monitor_alerts/);
+  assert.match(desktop, /invoke<MonitorAlert\[]>\("get_monitor_alerts"/);
+  assert.match(page, /getMonitorAlerts\(50\)/);
+  assert.match(page, /Recent system alerts/);
+  assert.match(page, /Persisted locally in SQLite/);
 });
 
 test("network discovery is restricted to RFC1918 private IPv4 /24 through /30", () => {
