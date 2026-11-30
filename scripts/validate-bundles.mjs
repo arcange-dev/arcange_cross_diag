@@ -28,8 +28,10 @@ if (platform === "win32") {
   acceptable = files.filter((file) => /\.(?:exe|msi)$/i.test(file));
 } else if (platform === "linux") {
   acceptable = files.filter((file) => /\.(?:AppImage|deb|rpm)$/i.test(file));
+} else if (platform === "darwin") {
+  acceptable = files.filter((file) => /\.(?:dmg|app)$/i.test(file));
 } else {
-  process.stderr.write(`Bundle validation is configured for Windows and Linux, not ${platform}.\n`);
+  process.stderr.write(`Bundle validation is not configured for ${platform}.\n`);
   process.exit(2);
 }
 
