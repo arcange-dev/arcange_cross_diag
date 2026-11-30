@@ -408,7 +408,7 @@ pub fn scan_private_host_ports(target: String) -> Result<LocalPortScanResult, St
     if !allowed { return Err("Port checks are limited to loopback and private addresses.".into()); }
     Ok(LocalPortScanResult {
         target: target.trim().into(), scanned_at: stamp(), findings: check_ports(ip),
-        limitations: vec!["Only five common TCP ports are tested with a short connection timeout. Closed/filtered results do not prove that a service is absent.".into()],
+        limitations: vec!["Only six common TCP ports are tested with a short connection timeout. Closed/filtered results do not prove that a service is absent.".into()],
     })
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -440,7 +440,7 @@ pub async fn discover_private_network(cidr: String) -> Result<NetworkDiscoveryRe
         Ok(NetworkDiscoveryResult {
             cidr: cidr.clone(), scanned_at: stamp(), addresses_checked: hosts.len(), discovered_hosts,
             limitations: vec![
-                "Discovery probes five common TCP ports with short timeouts. Hosts that block these ports may not appear.".into(),
+                "Discovery probes six common TCP ports with short timeouts. Hosts that block these ports may not appear.".into(),
                 "Only private RFC1918 IPv4 ranges /24 through /30 are accepted. Scan only networks you own or are authorized to assess.".into(),
                 "This is not a full vulnerability scanner and does not establish device identity.".into(),
             ],
@@ -722,7 +722,7 @@ fn utility_catalog() -> Vec<SystemUtility> {
             #[cfg(target_os = "macos")]
             { PathBuf::from(provider).exists() }
             #[cfg(not(target_os = "macos"))]
-            { executable_exists(provider) || (cfg!(target_os = "windows") && provider.ends_with(".msc")) }
+            { executable_exists(provider) || (cfg!(target_os = "windows") && (provider.ends_with(".msc") || provider.ends_with(':'))) }
         },
         provider: Some(provider.into()),
     }).collect()
