@@ -152,6 +152,40 @@ The current catalog does **not** run broad automatic repairs, reset the network 
 - Export saved SMART evidence, findings and limitations to a local CSV file.
 - Run `npm run test:storage-trends` for regression coverage of timestamps, metric deltas, missing data, CSV quoting and warning direction.
 
+## Unified PC management layer (feature branch)
+
+The `feat/unified-pc-management` branch adds an all-in-one local management layer on top of the existing diagnostic screens:
+
+- **Live Monitor:** per-logical-CPU utilization, memory/swap, top processes and interface receive/transmit rates; sustained CPU/RAM warning rules; SQLite preferences, alerts and bounded metric history.
+- **Network Intelligence:** ping, DNS lookup, traceroute, neighbor-cache inventory, common TCP port checks and private IPv4 network discovery restricted to RFC1918 `/24`–`/30` ranges.
+- **Installed Applications:** read-only software inventory from Windows registry, Linux package databases, or macOS Applications folders, with a native app-manager handoff.
+- **Startup & Login:** Windows, Linux XDG and macOS launchd inventory; changes are left to native settings and are not edited directly.
+- **System Utilities:** fixed allow-listed OS utility launchers such as Task Manager, Resource Monitor, Event Viewer, Device Manager, Linux system tools and macOS Activity Monitor/Console/Disk Utility.
+- **Device Control:** available Windows power plans and Linux power-profiles-daemon profiles; OS settings and OEM support handoffs where direct model-specific controls are unavailable.
+- **Safe Cleanup:** bounded estimates for user temp/cache directories, symlink-safe traversal and an open-folder review handoff. No files are deleted by this feature.
+- **Guided Troubleshooting:** local evidence-based rules for CPU/RAM pressure, crash/BSOD symptoms, heat and storage. It is not an external AI model and does not claim to predict every crash.
+- **Windows fault evidence:** the System and Application logs now include WHEA-related event IDs 17–20, BugCheck 1001 and unexpected shutdown events 41/6008.
+
+The new navigation and backend module are described in [Unified Management](docs/unified-management.md); cleanup traversal and exclusions are documented in [Safe Cleanup](docs/safe-cleanup.md).
+
+### Platform and safety limits
+
+The new monitoring sampler is based on `sysinfo` and uses the existing local SQLite database. Hardware temperatures/fans/GPU metrics continue to come from supported sensor providers and may be unavailable. Network discovery probes only six fixed TCP ports and is not a vulnerability scanner; run it only on networks you own or are authorized to assess. macOS support in this branch is a baseline implementation, not complete Lenovo-style hardware-control parity. Linux settings/utility handoff currently favors GNOME. Manufacturer-specific fan curves, battery thresholds, keyboard lighting and firmware controls require verified vendor/model APIs and are not assumed to exist on every PC.
+
+Cleanup is review-only. Installed-app and startup inventory are read-only. Process termination, power-profile changes and network discovery require user action/confirmation. High CPU or memory usage is an early-warning signal, not a reliable prediction of a BSOD.
+
+### New regression command
+
+```bash
+npm run test:unified-management
+```
+
+The cross-platform CI workflow runs this contract suite on Windows and Ubuntu in addition to the existing tests. Native compilation/runtime results are tracked by the current GitHub Actions runs and should be checked before merging this feature branch.
+
+## Security audit note
+
+The dependency audit currently acknowledges `RUSTSEC-2026-0543` for transitive `chrono 0.4.45` (via `serde_with`) because RustSec reports no fixed upgrade. This is an explicit, documented exception—not a clean audit. Recheck and remove the ignore when a maintained upstream version or removable dependency path becomes available. The inherited Tauri/GTK advisories in `.cargo/audit.toml` remain separately documented.
+
 ## Requirements
 
 - Node.js 22 or newer and npm.
