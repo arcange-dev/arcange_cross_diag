@@ -10,13 +10,13 @@ import {
   getMonitorPreferences, getNetworkNeighbours, getPowerProfiles, getStartupEntries,
   getSystemUtilities, launchSystemUtility, openSystemSettingsPage, openVendorSupport,
   recordMonitorAlert, runNetworkDiagnostic, saveMonitorPreferences, scanPrivateHostPorts,
-  setPowerProfile, terminateProcess,
+  scanCleanupCandidates, openCleanupLocation, setPowerProfile, terminateProcess,
   type InstalledApplication, type LiveMetricsSnapshot, type MonitorPreferences,
   type NetworkDiagnosticResult, type NetworkDiscoveryResult, type NetworkNeighbour,
-  type PowerProfileReport, type StartupEntry, type SystemUtility, type LocalPortScanResult
+  type PowerProfileReport, type StartupEntry, type SystemUtility, type LocalPortScanResult, type CleanupScanReport
 } from "../lib/desktop";
 
-export type UnifiedManagementPage = "live" | "network" | "applications" | "startup" | "utilities" | "device" | "assistant";
+export type UnifiedManagementPage = "live" | "network" | "applications" | "startup" | "utilities" | "device" | "assistant" | "maintenance";
 
 const defaultPreferences: MonitorPreferences = {
   sample_interval_ms: 1200, cpu_alert_percent: 90, cpu_sustain_seconds: 30,
@@ -44,6 +44,7 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
   const [startup, setStartup] = useState<StartupEntry[]>([]);
   const [utilities, setUtilities] = useState<SystemUtility[]>([]);
   const [power, setPower] = useState<PowerProfileReport | null>(null);
+  const [cleanup, setCleanup] = useState<CleanupScanReport | null>(null);
   const [neighbours, setNeighbours] = useState<NetworkNeighbour[]>([]);
   const [target, setTarget] = useState("1.1.1.1");
   const [networkTool, setNetworkTool] = useState<"ping" | "dns_lookup" | "traceroute">("ping");
@@ -105,6 +106,11 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
     try { setPower(await getPowerProfiles()); } catch (e) { setError(messageOf(e)); }
     finally { setLoading(false); }
   }, []);
+  const loadCleanup = useCallback(async () => {
+    setLoading(true); setError(null);
+    try { setCleanup(await scanCleanupCandidates()); } catch (e) { setError(messageOf(e)); }
+    finally { setLoading(false); }
+  }, []);
   const loadNetwork = useCallback(async () => {
     setLoading(true); setError(null);
     try {
@@ -137,7 +143,8 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
     if (page === "startup") { void loadStartup(); return; }
     if (page === "utilities") { void loadUtilities(); return; }
     if (page === "device") { void loadPower(); return; }
-  }, [page, preferences.sample_interval_ms, pollMetrics, loadNetwork, loadApps, loadStartup, loadUtilities, loadPower]);
+    if (page === "maintenance") { void loadCleanup(); return; }
+  }, [page, preferences.sample_interval_ms, pollMetrics, loadNetwork, loadApps, loadStartup, loadUtilities, loadPower, loadCleanup]);
 
   const savePreferences = async () => {
     setLoading(true); setPreferencesMessage("");
@@ -327,6 +334,22 @@ export function UnifiedManagementPage({ page }: { page: UnifiedManagementPage })
       <section className="panel unified-panel"><header><div><h3><Laptop size={17}/> Manufacturer support</h3><p>Fan curves, charge thresholds, lighting and firmware settings remain model-dependent.</p></div></header>
         <div className="unified-inline"><label>Manufacturer<select value={vendor} onChange={e=>setVendor(e.target.value)}><option value="lenovo">Lenovo</option><option value="hp">HP</option><option value="dell">Dell</option><option value="asus">ASUS</option><option value="acer">Acer</option><option value="msi">MSI</option><option value="apple">Apple</option><option value="microsoft">Microsoft Surface</option><option value="generic">Generic</option></select></label><button className="primary-button" onClick={()=>void askVendor()}><ExternalLink size={14}/> Open official support</button></div>
       </section>
+    </>}
+
+    {page === "maintenance" && <>
+      <section className="unified-hero"><div><span className="eyebrow">SAFE MAINTENANCE</span><h2>Find space you may be able to reclaim.</h2><p>CrossDiag estimates user cache and temporary-folder usage. This scan never deletes, moves or truncates files.</p></div><HardDrive size={32}/></section>
+      <div className="unified-metrics">
+        <Metric title="Estimated space" value={cleanup ? bytes(cleanup.total_estimated_bytes) : "—"} detail="Bounded estimate, not guaranteed reclaimable space" percentValue={0} icon={<HardDrive/>}/>
+        <Metric title="Files observed" value={cleanup ? cleanup.total_estimated_files.toLocaleString() : "—"} detail="Regular files within scan limits" percentValue={0} icon={<Package/>}/>
+        <Metric title="Locations" value={cleanup ? String(cleanup.candidates.length) : "—"} detail="Predefined user folders only" percentValue={0} icon={<Boxes/>}/>
+        <Metric title="Mode" value="Review only" detail="No automatic file deletion" percentValue={0} icon={<ShieldCheck/>}/>
+      </div>
+      <section className="panel unified-panel"><header><div><h3><HardDrive size={17}/> Cleanup candidates</h3><p>Scan time: {cleanup?.scanned_at ?? "Not scanned"}</p></div><button className="primary-button" disabled={loading} onClick={()=>void loadCleanup()}><RefreshCw size={14}/> Scan locations</button></header>
+        {cleanup?.candidates.map(item=><article className="unified-list-row" key={item.id}><div><strong>{item.title}</strong><span>{item.category}</span><code>{item.path}</code><small>{bytes(item.estimated_bytes)} · {item.estimated_files.toLocaleString()} files · depth {item.max_depth}</small></div><button className="subtle-button" disabled={loading} onClick={()=>void openCleanupLocation(item.id).then(setNotice).catch(e=>setError(messageOf(e)))}><ExternalLink size={14}/> Review folder</button></article>)}
+        {!cleanup?.candidates.length&&<div className="empty-state">Run a scan to inspect supported user cache and temporary folders.</div>}
+        {cleanup?.limitations.map(item=><p className="unified-small-note" key={item}>{item}</p>)}
+      </section>
+      <div className="unified-callout"><ShieldCheck size={17}/><div><strong>No automatic cleanup</strong><span>Cache and temporary files can still be in use. Review the folder, close the relevant applications and use the operating system's storage tools for deletion. System caches, browser data, Windows Update stores and restore points are deliberately excluded.</span></div></div>
     </>}
 
     {page === "assistant" && <>
