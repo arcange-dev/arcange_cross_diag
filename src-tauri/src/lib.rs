@@ -5352,6 +5352,7 @@ pub fn run() {
             unified_management::get_monitor_preferences,
             unified_management::save_monitor_preferences,
             unified_management::record_monitor_alert,
+            unified_management::get_monitor_alerts,
             unified_management::run_network_diagnostic,
             unified_management::get_network_neighbours,
             unified_management::scan_private_host_ports,
