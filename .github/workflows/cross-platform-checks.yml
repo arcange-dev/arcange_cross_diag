@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        os: [ubuntu-24.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -115,8 +115,12 @@ jobs:
         run: npm run build:desktop -- --bundles appimage
 
       - name: Build native desktop installer bundles (Windows)
-        if: runner.os != 'Linux'
+        if: runner.os == 'Windows'
         run: npm run build:desktop -- --bundles nsis
+
+      - name: Build native desktop installer bundles (macOS)
+        if: runner.os == 'macOS'
+        run: npm run build:desktop -- --bundles dmg
 
       - name: Validate generated desktop bundles
         run: npm run test:bundle
